@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+from sqlalchemy import select
+
+from app.domain.models import ProfileStatus, RepositoryProfile
+from app.infrastructure.db import SessionLocal
+from app.infrastructure.repositories.models import RepositoryProfileModel
+
+
+class RepositoryProfileRepository:
+    def get_by_base_sha(self, repo_id: str, base_sha: str) -> RepositoryProfile | None:
+        with SessionLocal() as session:
+            stmt = (
+                select(RepositoryProfileModel)
+                .where(RepositoryProfileModel.repo_id == repo_id)
+                .where(RepositoryProfileModel.base_sha == base_sha)
+                .where(RepositoryProfileModel.status == "Published")
+                .order_by(RepositoryProfileModel.generated_at.desc())
+            )
+            row = session.execute(stmt).scalars().first()
+            if row is None:
+                return None
+            return RepositoryProfile(
+                repo_id=row.repo_id,
+                profile_version=row.profile_version,
+                base_sha=row.base_sha,
+                generated_at=row.generated_at,
+                status=ProfileStatus(row.status),
+                artifact_uri=row.artifact_uri,
+                facts_hash=row.facts_hash,
+            )
+
+    def get_latest(self, repo_id: str) -> RepositoryProfile | None:
+        with SessionLocal() as session:
+            stmt = (
+                select(RepositoryProfileModel)
+                .where(RepositoryProfileModel.repo_id == repo_id)
+                .where(RepositoryProfileModel.status == "Published")
+                .order_by(RepositoryProfileModel.generated_at.desc())
+            )
+            row = session.execute(stmt).scalars().first()
+            if row is None:
+                return None
+            return RepositoryProfile(
+                repo_id=row.repo_id,
+                profile_version=row.profile_version,
+                base_sha=row.base_sha,
+                generated_at=row.generated_at,
+                status=ProfileStatus(row.status),
+                artifact_uri=row.artifact_uri,
+                facts_hash=row.facts_hash,
+            )
+
+    def save(self, profile: RepositoryProfile) -> None:
+        with SessionLocal() as session:
+            model = RepositoryProfileModel(
+                repo_id=profile.repo_id,
+                profile_version=profile.profile_version,
+                base_sha=profile.base_sha,
+                generated_at=profile.generated_at,
+                status=profile.status.value,
+                artifact_uri=profile.artifact_uri,
+                facts_hash=profile.facts_hash,
+            )
+            session.add(model)
+            session.commit()
