@@ -41,3 +41,8 @@ class RepositoryConfigRepository:
             if model is None:
                 return None
             return RepositoryConfig(repo_id=model.repo_id, remote_url=model.remote_url)
+
+    def list_all(self) -> list[RepositoryConfig]:
+        with SessionLocal() as session:
+            rows = session.execute(select(RepositoryModel)).scalars().all()
+            return [RepositoryConfig(repo_id=row.repo_id, remote_url=row.remote_url) for row in rows]

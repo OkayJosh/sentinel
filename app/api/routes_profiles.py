@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.application.services.profiling_service import ProfilingService
 from app.application.services.llm_invariant_service import LLMInvariantService
+from app.config import settings
 from app.infrastructure.repo_sync import RepoSyncer
 from app.infrastructure.repositories.invariant_repo import InvariantRepository
 from app.infrastructure.repositories.job_repo import ProfileJobRepository
@@ -25,7 +26,7 @@ def _profiling_service() -> ProfilingService:
         profile_repo=RepositoryProfileRepository(),
         invariant_repo=InvariantRepository(),
         llm_invariant_service=LLMInvariantService(),
-        repo_syncer=RepoSyncer(),
+        repo_syncer=RepoSyncer() if settings.profiling_mode == "filesystem" else None,
     )
 
 

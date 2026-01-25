@@ -15,12 +15,14 @@ services:
 
   api:
     build: .
+    env_file:
+      - .env
     environment:
       DATABASE_URL: postgresql+psycopg://sentinel:sentinel@db:5432/sentinel
       PROFILE_STALENESS_DAYS: "30"
       PROFILING_MODE: "filesystem"
       REPO_ROOT: "/repos"
-      GIT_REMOTE_URL_TEMPLATE: "https://github.com/{repo_id}.git"
+      GIT_REMOTE_URL_TEMPLATE: "git@github.com:{repo}.git"
       GITHUB_API_BASE: "https://api.github.com"
     depends_on:
       db:
@@ -33,15 +35,19 @@ services:
   worker:
     build: .
     command: ["python", "-m", "app.worker"]
+    env_file:
+      - .env
     environment:
       DATABASE_URL: postgresql+psycopg://sentinel:sentinel@db:5432/sentinel
       PROFILE_WORKER_POLL_SECONDS: "5"
       PROFILING_MODE: "filesystem"
       REPO_ROOT: "/repos"
-      GIT_REMOTE_URL_TEMPLATE: "https://github.com/{repo_id}.git"
+      GIT_REMOTE_URL_TEMPLATE: "git@github.com:{repo}.git"
+      GIT_SSH_KEY_PATH: "/keys/id_ed25519"
       GOOGLE_AI_WORKSPACE_ENDPOINT: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     depends_on:
       db:
         condition: service_healthy
     volumes:
       - ./data/repos:/repos
+      - ${HOME}/.ssh/id_ed25519:/keys/id_ed25519:ro

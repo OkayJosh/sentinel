@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+import logging
 
 from app.application.services.llm_invariant_service import LLMInvariantService
 from app.config import settings
@@ -33,9 +34,17 @@ class ProfilingService:
         self._invariant_repo = invariant_repo
         self._llm_invariant_service = llm_invariant_service
         self._repo_syncer = repo_syncer
+        self._logger = logging.getLogger("sentinel.profiling")
 
     def enqueue(self, repo_id: str, base_sha: str) -> ProfileJobResult:
         job = self._job_repo.enqueue(repo_id=repo_id, base_sha=base_sha)
+        self._logger.info(
+            "Enqueued profile job (repo_id=%s base_sha=%s job_id=%s status=%s).",
+            repo_id,
+            base_sha,
+            job.id,
+            job.status,
+        )
         return ProfileJobResult(job_id=job.id, status=job.status)
 
     def process_next_job(self) -> bool:
@@ -43,15 +52,30 @@ class ProfilingService:
         if job is None:
             return False
         try:
-            existing = self._profile_repo.get_by_base_sha(job.repo_id, job.base_sha)
+            self._logger.info(
+                "Processing profile job (job_id=%s repo_id=%s base_sha=%s).",
+                job.id,
+                job.repo_id,
+                job.base_sha,
+            )
+            base_sha = job.base_sha
+            if settings.profiling_mode == "filesystem" and self._repo_syncer:
+                self._logger.info("Syncing repo before profiling (repo_id=%s).", job.repo_id)
+                _, head_sha = self._repo_syncer.ensure_repo(job.repo_id, base_sha)
+                if base_sha.lower() == "head":
+                    base_sha = head_sha
+
+            existing = self._profile_repo.get_by_base_sha(job.repo_id, base_sha)
             if existing is not None:
+                self._logger.info(
+                    "Profile already exists (repo_id=%s base_sha=%s).",
+                    job.repo_id,
+                    base_sha,
+                )
                 self._job_repo.mark_succeeded(job.id)
                 return True
 
-            if settings.profiling_mode == "filesystem" and self._repo_syncer:
-                self._repo_syncer.ensure_repo(job.repo_id)
-
-            payload = generate_profile(job.repo_id, job.base_sha)
+            payload = generate_profile(job.repo_id, base_sha)
             facts_hash = compute_facts_hash(payload)
             profile_version = datetime.utcnow().isoformat() + "Z"
             facts = payload.get("facts", {})
@@ -59,7 +83,7 @@ class ProfilingService:
             profile = RepositoryProfile(
                 repo_id=job.repo_id,
                 profile_version=profile_version,
-                base_sha=job.base_sha,
+                base_sha=base_sha,
                 generated_at=datetime.utcnow(),
                 status=ProfileStatus.PUBLISHED,
                 facts=facts,
@@ -67,6 +91,12 @@ class ProfilingService:
             )
 
             self._profile_repo.save(profile)
+            self._logger.info(
+                "Profile saved (repo_id=%s base_sha=%s profile_version=%s).",
+                job.repo_id,
+                base_sha,
+                profile_version,
+            )
 
             repo_root = resolve_repo_path(job.repo_id)
             proposal = self._llm_invariant_service.propose(
@@ -75,6 +105,11 @@ class ProfilingService:
                 repo_root=repo_root,
             )
             if proposal.used_llm:
+                self._logger.info(
+                    "LLM invariant proposal generated (repo_id=%s invariants=%s).",
+                    job.repo_id,
+                    len(proposal.invariants),
+                )
                 next_version = self._invariant_repo.next_draft_version(job.repo_id, profile_version)
                 draft = InvariantDraft(
                     draft_id="0",
@@ -89,9 +124,13 @@ class ProfilingService:
                     updated_at=datetime.utcnow(),
                 )
                 self._invariant_repo.create_draft(draft)
+            else:
+                self._logger.info("LLM invariant proposal skipped (repo_id=%s).", job.repo_id)
 
             self._job_repo.mark_succeeded(job.id)
+            self._logger.info("Profile job succeeded (job_id=%s).", job.id)
             return True
         except Exception as exc:  # noqa: BLE001
+            self._logger.exception("Profile job failed (job_id=%s).", job.id)
             self._job_repo.mark_failed(job.id, str(exc))
             return False

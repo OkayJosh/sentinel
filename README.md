@@ -36,9 +36,16 @@ python -m app.worker
 docker compose -f docker-compose-dev.yaml up --build
 ```
 
-The compose file publishes fixed host ports:
-- API: `http://localhost:8091`
-- DB: `localhost:5439`
+The compose file publishes randomized host ports:
+- API: run `docker compose -f docker-compose-dev.yaml port api 8000` to see the mapped host port
+- DB: run `docker compose -f docker-compose-dev.yaml port db 5432` to see the mapped host port
+
+View logs:
+```bash
+docker compose -f docker-compose-dev.yaml logs -f
+```
+
+For private repos via SSH, mount your SSH key and set `GIT_SSH_KEY_PATH` or `GIT_SSH_COMMAND` in your `.env`.
 
 ## Environment Variables
 - `DATABASE_URL` (default: `sqlite:///./data/app.db`; docker-compose-dev uses Postgres)
@@ -52,7 +59,12 @@ The compose file publishes fixed host ports:
 - `GOOGLE_AI_WORKSPACE_ENDPOINT` (default: `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`)
 - `GOOGLE_AI_MODEL_ID` (default: `gemini-2.5-pro`)
 - `GOOGLE_AI_THINKING_BUDGET` (optional; integer thinking budget)
-- `GIT_REMOTE_URL_TEMPLATE` (optional fallback if you do not onboard repositories; e.g. `https://github.com/{repo_id}.git`)
+- `GIT_REMOTE_URL_TEMPLATE` (optional fallback if you do not onboard repositories; e.g. `git@github.com:{repo}.git`)
+- `GIT_SSH_KEY_PATH` (optional; path to SSH private key for git operations)
+- `GIT_SSH_COMMAND` (optional; overrides SSH command, e.g. `ssh -i /keys/id_rsa -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new`)
+- `PROFILE_REPOS` (comma-separated repo IDs to auto-enqueue on worker start)
+- `PROFILE_BASE_SHA_MODE` (`head` or `sha`)
+- `PROFILE_BASE_SHA` (default: `HEAD`)
 
 ## API Usage & Flow
 ### 1) Onboard a repository (stores remote URL and enqueues profiling)
@@ -67,6 +79,7 @@ curl -X POST "http://localhost:8000/profiles/repositories/org/repo/onboard" \
 
 ### 2) Profiling worker
 The worker clones/fetches the repository into `REPO_ROOT` (when `PROFILING_MODE=filesystem`), generates a profile, and stores profile facts in the database. If the LLM is enabled, it proposes invariant drafts for review.
+Ensure both the API and worker use the same `DATABASE_URL` so queued jobs are visible to the worker.
 
 ### 3) Review/approve invariant drafts
 Policies and invariants are stored in the database. LLM-proposed invariants are created as drafts and require explicit approval before enforcement.
@@ -113,6 +126,9 @@ curl -X POST "http://localhost:8000/profiles/repositories/org/repo/generate" \
   -H "Content-Type: application/json" \
   -d '{"base_sha":"abc123"}'
 ```
+
+## Worker Bootstrapping
+If `PROFILE_REPOS` is set, the worker enqueues those repos on startup using `PROFILE_BASE_SHA_MODE`. If not set, the worker enqueues any repositories previously onboarded via the API.
 
 Retrieve latest profile:
 
