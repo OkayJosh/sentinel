@@ -36,15 +36,12 @@ python -m app.worker
 docker compose -f docker-compose-dev.yaml up --build
 ```
 
-The compose file publishes randomized host ports for the API and DB. To find them:
-
-```bash
-docker compose -f docker-compose-dev.yaml port api 8000
-docker compose -f docker-compose-dev.yaml port db 5432
-```
+The compose file publishes fixed host ports:
+- API: `http://localhost:8091`
+- DB: `localhost:5439`
 
 ## Environment Variables
-- `DATABASE_URL` (default: `sqlite:///./data/app.db`)
+- `DATABASE_URL` (default: `sqlite:///./data/app.db`; docker-compose-dev uses Postgres)
 - `PROFILE_STALENESS_DAYS` (default: `30`)
 - `PROFILING_MODE` (`stub` or `filesystem`)
 - `REPO_ROOT` (required for `filesystem` mode; repository working copies are stored here)
