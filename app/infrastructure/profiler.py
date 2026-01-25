@@ -13,7 +13,7 @@ from app.config import settings
 
 def generate_profile(repo_id: str, base_sha: str) -> dict[str, Any]:
     if settings.profiling_mode == "filesystem":
-        repo_root = _resolve_repo_path(repo_id)
+        repo_root = resolve_repo_path(repo_id)
         if repo_root is not None and repo_root.exists():
             return _profile_from_filesystem(repo_id, base_sha, repo_root)
 
@@ -59,7 +59,7 @@ def compute_facts_hash(payload: dict[str, Any]) -> str:
     return digest
 
 
-def _resolve_repo_path(repo_id: str) -> Path | None:
+def resolve_repo_path(repo_id: str) -> Path | None:
     repo_root = os.getenv("REPO_ROOT")
     if not repo_root:
         return None

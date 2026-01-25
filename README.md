@@ -1,6 +1,9 @@
-# PR Review Gate (FastAPI)
+# sentinel
+
+PR Review Gate (FastAPI). Profiles, invariants, and policy are scoped per repository.
 
 This service enforces profile-validated pull request reviews. PR reviews are **blocked** if no compatible repository profile exists.
+All authoritative state (profiles, invariants, reviews, comments) is stored in the database.
 
 ## Key Rules
 - Profiling is asynchronous only.
@@ -27,17 +30,86 @@ uvicorn app.main:app --reload
 python -m app.worker
 ```
 
+## Local Development (Docker Compose)
+
+```bash
+docker compose -f docker-compose-dev.yaml up --build
+```
+
+The compose file publishes randomized host ports for the API and DB. To find them:
+
+```bash
+docker compose -f docker-compose-dev.yaml port api 8000
+docker compose -f docker-compose-dev.yaml port db 5432
+```
+
 ## Environment Variables
 - `DATABASE_URL` (default: `sqlite:///./data/app.db`)
-- `ARTIFACT_ROOT` (default: `./data/profiles`)
 - `PROFILE_STALENESS_DAYS` (default: `30`)
 - `PROFILING_MODE` (`stub` or `filesystem`)
-- `REPO_ROOT` (required for `filesystem` mode)
+- `REPO_ROOT` (required for `filesystem` mode; repository working copies are stored here)
 - `PROFILE_WORKER_POLL_SECONDS` (default: `5`)
-- `INVARIANTS_PATH` (default: `./app/policies/invariants.yaml`)
+- `GITHUB_TOKEN` (required to publish Check Runs and PR comments)
+- `GITHUB_API_BASE` (default: `https://api.github.com`)
+- `GOOGLE_AI_WORKSPACE_API_KEY` (optional; enables LLM invariant draft proposals)
+- `GOOGLE_AI_WORKSPACE_ENDPOINT` (default: `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`)
+- `GOOGLE_AI_MODEL_ID` (default: `gemini-2.5-pro`)
+- `GOOGLE_AI_THINKING_BUDGET` (optional; integer thinking budget)
+- `GIT_REMOTE_URL_TEMPLATE` (optional fallback if you do not onboard repositories; e.g. `https://github.com/{repo_id}.git`)
 
-## Profiling
-Create a profile job:
+## API Usage & Flow
+### 1) Onboard a repository (stores remote URL and enqueues profiling)
+```bash
+curl -X POST "http://localhost:8000/profiles/repositories/org/repo/onboard" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "remote_url":"https://github.com/org/repo.git",
+    "base_sha":"abc123"
+  }'
+```
+
+### 2) Profiling worker
+The worker clones/fetches the repository into `REPO_ROOT` (when `PROFILING_MODE=filesystem`), generates a profile, and stores profile facts in the database. If the LLM is enabled, it proposes invariant drafts for review.
+
+### 3) Review/approve invariant drafts
+Policies and invariants are stored in the database. LLM-proposed invariants are created as drafts and require explicit approval before enforcement.
+
+List invariant drafts:
+```bash
+curl "http://localhost:8000/policies/repositories/org/repo/drafts"
+```
+
+Approve a draft (activates it as the current invariant set):
+```bash
+curl -X POST "http://localhost:8000/policies/repositories/org/repo/drafts/1/approve" \
+  -H "Content-Type: application/json" \
+  -d '{"draft_id":1}'
+```
+
+### 4) Request a PR review
+```bash
+curl -X POST "http://localhost:8000/reviews/pull-requests" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "event_type":"pull_request",
+    "repo_id":"org/repo",
+    "pr_number":42,
+    "head_sha":"def456",
+    "base_sha":"abc123",
+    "changed_files":["services/billing/app.py"],
+    "diff_text":"diff --git a/services/billing/app.py b/services/billing/app.py",
+    "github_check":{
+      "repo_full_name":"org/repo",
+      "head_sha":"def456",
+      "check_name":"sentinel/pr-review"
+    }
+  }'
+```
+
+If no profile exists for `base_sha`, the response is a deterministic failure and should be used to block merges.
+
+## Profiling (manual enqueue)
+Create a profile job without onboarding (useful when repositories are already present under `REPO_ROOT` or you use `GIT_REMOTE_URL_TEMPLATE`):
 
 ```bash
 curl -X POST "http://localhost:8000/profiles/repositories/org/repo/generate" \
@@ -51,23 +123,10 @@ Retrieve latest profile:
 curl "http://localhost:8000/profiles/repositories/org/repo/latest"
 ```
 
-## Review
-
-```bash
-curl -X POST "http://localhost:8000/reviews/pull-requests" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "repo_id":"org/repo",
-    "pr_number":42,
-    "head_sha":"def456",
-    "base_sha":"abc123",
-    "changed_files":["services/billing/app.py"]
-  }'
-```
-
-If no profile exists for `base_sha`, the response is a deterministic failure and should be used to block merges.
+## GitHub Checks
+If `github_check` is provided, the service attempts to publish a Check Run. Failures in publishing are treated as blocking (fail closed). LLM reasoning is posted as a PR comment when enabled; comment failures do not unblock merges.
 
 ## Notes
 - Push events are ignored by design. Only `pull_request` review requests are supported.
-- `filesystem` profiling mode expects repos at `REPO_ROOT/<repo_id>` or `REPO_ROOT/<repo_id_with_underscores>`.
+- `filesystem` profiling mode expects repos at `REPO_ROOT/<repo_id>` or `REPO_ROOT/<repo_id_with_underscores>`; the worker can clone/fetch when repositories are onboarded.
 - Profile compatibility is currently enforced by exact `base_sha` match. Extend `ProfileValidationService` if you want merge-base range validation.

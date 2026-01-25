@@ -3,42 +3,41 @@ from __future__ import annotations
 from fnmatch import fnmatch
 from typing import Iterable, Sequence
 
-from app.domain.models import ReviewFinding
+from app.domain.models import Invariant, ReviewFinding
 
 
 class InvariantEvaluationService:
     def evaluate(
         self,
         changed_files: Sequence[str],
-        invariants: Sequence[dict],
+        invariants: Sequence[Invariant],
         profile_facts: dict,
     ) -> list[ReviewFinding]:
         findings: list[ReviewFinding] = []
         for invariant in invariants:
-            inv_type = invariant.get("type")
-            if inv_type == "path_blocklist":
+            if invariant.invariant_type == "path_blocklist":
                 findings.extend(self._eval_blocklist(invariant, changed_files))
-            elif inv_type == "path_allowlist":
+            elif invariant.invariant_type == "path_allowlist":
                 findings.extend(self._eval_allowlist(invariant, changed_files))
             else:
                 continue
         return findings
 
-    def _eval_blocklist(self, invariant: dict, changed_files: Sequence[str]) -> list[ReviewFinding]:
-        patterns = invariant.get("paths", [])
+    def _eval_blocklist(self, invariant: Invariant, changed_files: Sequence[str]) -> list[ReviewFinding]:
+        patterns = invariant.paths
         matched = self._match_any(changed_files, patterns)
         if not matched:
             return []
         return [
             ReviewFinding(
-                invariant_id=invariant["id"],
-                summary=invariant.get("summary", "Blocked path change"),
+                invariant_id=invariant.invariant_id,
+                summary=invariant.summary or "Blocked path change",
                 evidence=matched[:10],
             )
         ]
 
-    def _eval_allowlist(self, invariant: dict, changed_files: Sequence[str]) -> list[ReviewFinding]:
-        patterns = invariant.get("paths", [])
+    def _eval_allowlist(self, invariant: Invariant, changed_files: Sequence[str]) -> list[ReviewFinding]:
+        patterns = invariant.paths
         if not patterns:
             return []
         outside = [path for path in changed_files if not self._matches(path, patterns)]
@@ -46,8 +45,8 @@ class InvariantEvaluationService:
             return []
         return [
             ReviewFinding(
-                invariant_id=invariant["id"],
-                summary=invariant.get("summary", "Change outside allowlist"),
+                invariant_id=invariant.invariant_id,
+                summary=invariant.summary or "Change outside allowlist",
                 evidence=outside[:10],
             )
         ]

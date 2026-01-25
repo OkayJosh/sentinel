@@ -18,3 +18,6 @@ def init_db() -> None:
     from app.infrastructure.repositories import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    from app.infrastructure.migrations import migrate_db
+
+    migrate_db(engine)

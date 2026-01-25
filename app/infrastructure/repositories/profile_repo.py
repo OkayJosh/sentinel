@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import select
 
 from app.domain.models import ProfileStatus, RepositoryProfile
@@ -26,7 +28,7 @@ class RepositoryProfileRepository:
                 base_sha=row.base_sha,
                 generated_at=row.generated_at,
                 status=ProfileStatus(row.status),
-                artifact_uri=row.artifact_uri,
+                facts=json.loads(row.facts_json) if row.facts_json else {},
                 facts_hash=row.facts_hash,
             )
 
@@ -47,7 +49,7 @@ class RepositoryProfileRepository:
                 base_sha=row.base_sha,
                 generated_at=row.generated_at,
                 status=ProfileStatus(row.status),
-                artifact_uri=row.artifact_uri,
+                facts=json.loads(row.facts_json) if row.facts_json else {},
                 facts_hash=row.facts_hash,
             )
 
@@ -59,7 +61,7 @@ class RepositoryProfileRepository:
                 base_sha=profile.base_sha,
                 generated_at=profile.generated_at,
                 status=profile.status.value,
-                artifact_uri=profile.artifact_uri,
+                facts_json=json.dumps(profile.facts, sort_keys=True),
                 facts_hash=profile.facts_hash,
             )
             session.add(model)
