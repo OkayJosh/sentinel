@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes_ops import router as ops_router
 from app.api.routes_policies import router as policies_router
@@ -141,6 +142,17 @@ def create_app() -> FastAPI:
     app.include_router(policies_router)
     app.include_router(reviews_router)
     app.include_router(webhooks_router)
+
+    _assets_dir = _WEB_DIR / "assets"
+    if _assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="assets")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon():
+        ico = _WEB_DIR / "favicon.ico"
+        if ico.exists():
+            return FileResponse(ico)
+        return PlainTextResponse("", status_code=204)
 
     @app.get("/", include_in_schema=False)
     async def landing_page():

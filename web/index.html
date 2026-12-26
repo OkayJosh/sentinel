@@ -52,13 +52,15 @@
     button.secondary { cursor: pointer; }
     button.secondary:hover { background: var(--bg-3); }
     main { width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px clamp(20px, 3vw, 48px) 64px; display: grid; gap: 22px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-    .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; }
+    .grid-wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 14px; }
+    .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .card h3 { margin: 0; font-size: 14px; font-weight: 600; }
     .stat { font-size: 30px; font-weight: 500; letter-spacing: -0.025em; margin-top: 6px; }
     .muted { color: var(--fg-3); font-size: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
     th { color: var(--fg-3); font-weight: 500; font-size: 12px; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; font-family: var(--font-mono); }
@@ -76,6 +78,14 @@
     .form-grid label { display: grid; gap: 4px; font-size: 12.5px; color: var(--fg-2); }
     .form-grid input { border-radius: 8px; width: 100%; }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    @media (max-width: 640px) {
+      header { padding: 12px 16px; }
+      .controls { width: 100%; }
+      .controls input { flex: 1 1 140px; min-width: 0; }
+      main { padding: 18px 16px 48px; }
+      .card { padding: 14px; }
+      dialog { padding: 18px; }
+    }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
@@ -112,10 +122,12 @@
         <h3>Recent PR reviews</h3>
         <span class="muted" id="activeRepoLabel">All repositories</span>
       </div>
+      <div class="table-scroll">
       <table>
         <thead><tr><th>PR</th><th>Decision</th><th>Risk</th><th>Actor</th><th>Policy</th><th>Time</th></tr></thead>
         <tbody id="reviewsBody"><tr><td colspan="6" class="muted">Click "Load repo" to fetch reviews.</td></tr></tbody>
       </table>
+      </div>
     </section>
 
     <section class="card">
@@ -126,13 +138,15 @@
           <button class="secondary" onclick="openModal('draftDialog')">New draft</button>
         </div>
       </div>
+      <div class="table-scroll">
       <table>
         <thead><tr><th>ID</th><th>Version</th><th>Status</th><th>Rules</th><th>Backtest</th><th>Actions</th></tr></thead>
         <tbody id="draftsBody"><tr><td colspan="6" class="muted">Enter a repo ID and click "Load repo".</td></tr></tbody>
       </table>
+      </div>
     </section>
 
-    <section class="grid" style="grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));">
+    <section class="grid-wide">
       <div class="card"><div class="card-head"><h3>Latest profile facts</h3></div><pre id="profileJson">No repo loaded.</pre></div>
       <div class="card"><div class="card-head"><h3>Human vs. agent telemetry</h3></div><pre id="telemetryJson">No data loaded.</pre></div>
     </section>
