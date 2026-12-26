@@ -89,7 +89,7 @@ jobs:
       - name: Dry-run Windows winget + Docker Desktop path
         shell: pwsh
         run: |
-          $out = & .\scripts\install.ps1 -DryRun | Out-String
+          $out = & .\scripts\install.ps1 -DryRun *>&1 | Out-String
           Write-Host $out
           if ($out -notmatch "Windows installer starting") { throw "Missing startup banner" }
           if ($out -notmatch "docker compose") { throw "Missing docker compose step" }
