@@ -32,7 +32,7 @@ RUN_LOCAL_MODAL_HTML = f"""
         <h3 style="margin:0;font-size:20px;font-weight:500;letter-spacing:-0.02em;">Run Sentinel locally</h3>
         <p style="margin:4px 0 0;font-size:13.5px;color:var(--fg-2);">Installs Docker dependencies automatically, starts Postgres 16 + API + Worker, and opens your live dashboard at <code class="mono">http://127.0.0.1:8091/ui</code>.</p>
       </div>
-      <button type="button" class="icon-btn" onclick="document.getElementById('runLocalDialog').close()" aria-label="Close">×</button>
+      <button type="button" class="icon-btn" style="flex-shrink:0;" onclick="document.getElementById('runLocalDialog').close()" aria-label="Close">×</button>
     </div>
 
     <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;" role="tablist" aria-label="Operating system">
@@ -41,7 +41,7 @@ RUN_LOCAL_MODAL_HTML = f"""
       <button type="button" class="story-pill" id="osTabManual" aria-pressed="false" onclick="switchInstallOs('manual')">Manual Docker</button>
     </div>
 
-    <pre id="installCmdBox" style="margin:0 0 12px;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:14px;font-family:var(--font-mono);font-size:12.5px;line-height:1.55;overflow-x:auto;color:var(--fg);">curl -fsSL {SITE_ORIGIN}/install.sh | bash</pre>
+    <pre id="installCmdBox" style="margin:0 0 12px;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:14px;font-family:var(--font-mono);font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg);">curl -fsSL {SITE_ORIGIN}/install.sh | bash</pre>
 
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
