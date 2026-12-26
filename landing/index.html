@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Sentinel — A PR gate that actually works on the ground</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%23fff' stroke='%23171717' stroke-width='2.5'/%3E%3Crect x='12' y='12' width='8' height='8' rx='2' fill='%23c2410c'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-2: #fafafa;
+      --bg-3: #f3f3f4;
+      --fg: #171717;
+      --fg-2: #525252;
+      --fg-3: #737373;
+      --line: #e5e5e5;
+      --line-soft: #efefef;
+      --grid-line: rgba(23, 23, 23, 0.045);
+      --accent: #c2410c;
+      --accent-soft: rgba(194, 65, 12, 0.08);
+      --verb-post: #0f766e;
+      --verb-get: #1d4ed8;
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.09);
+      --warn: #b45309;
+      --warn-soft: rgba(180, 83, 9, 0.09);
+      --bad: #b91c1c;
+      --bad-soft: rgba(185, 28, 28, 0.09);
+      --nav-bg: rgba(255, 255, 255, 0.8);
+      --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0a0a0a;
+      --bg-2: #111111;
+      --bg-3: #1a1a1c;
+      --fg: #ededed;
+      --fg-2: #a8a8a8;
+      --fg-3: #858585;
+      --line: #262626;
+      --line-soft: #1b1b1b;
+      --grid-line: rgba(255, 255, 255, 0.04);
+      --accent: #fb923c;
+      --accent-soft: rgba(251, 146, 60, 0.13);
+      --verb-post: #5eead4;
+      --verb-get: #93c5fd;
+      --ok: #5fcf94;
+      --ok-soft: rgba(95, 207, 148, 0.12);
+      --warn: #e6a94f;
+      --warn-soft: rgba(230, 169, 79, 0.12);
+      --bad: #f87171;
+      --bad-soft: rgba(248, 113, 113, 0.12);
+      --nav-bg: rgba(10, 10, 10, 0.8);
+      --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.32);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      transition: background 180ms var(--ease), color 180ms var(--ease);
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre, .mono { font-family: var(--font-mono); }
+    .num { font-variant-numeric: tabular-nums; }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .skip-link {
+      position: absolute; left: -9999px; top: 8px;
+      background: var(--fg); color: var(--bg);
+      padding: 8px 14px; border-radius: 9999px; font-size: 13px; font-weight: 500; z-index: 100;
+    }
+    .skip-link:focus { left: 16px; }
+
+    /* Wide balanced container — eliminates excessive gutters on 1440px–2560px monitors */
+    .container {
+      width: 100%;
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 0 clamp(20px, 3vw, 48px);
+    }
+
+    /* Top Nav */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      height: 64px;
+      background: var(--nav-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .topbar-inner {
+      height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 9px;
+      font-weight: 600; font-size: 15px; letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 20px; height: 20px; display: inline-grid; place-items: center;
+      border: 1.5px solid var(--fg); border-radius: 5px;
+    }
+    .brand-mark::after {
+      content: ""; width: 6px; height: 6px; border-radius: 1.5px; background: var(--accent);
+    }
+    .nav-links {
+      display: flex; align-items: center; gap: 24px; font-size: 14px; color: var(--fg-2);
+    }
+    .nav-links a:hover { color: var(--fg); }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+
+    /* Pills & Buttons */
+    .pill {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 18px; border-radius: 9999px; font-size: 13.5px; font-weight: 500;
+      border: 1px solid transparent; cursor: pointer;
+      transition: transform 140ms var(--ease), background 140ms var(--ease), border-color 140ms var(--ease);
+      white-space: nowrap; font-family: inherit;
+    }
+    .pill-primary { background: var(--fg); color: var(--bg); }
+    .pill-primary:hover { opacity: 0.88; }
+    .pill-secondary { background: var(--bg-2); color: var(--fg); border-color: var(--line); }
+    .pill-secondary:hover { background: var(--bg-3); }
+    .pill-sm { padding: 6px 13px; font-size: 13px; }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 9999px;
+      border: 1px solid var(--line); background: var(--bg-2); color: var(--fg-2);
+      display: inline-grid; place-items: center; cursor: pointer; font-size: 14px;
+    }
+    .icon-btn:hover { color: var(--fg); background: var(--bg-3); }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 60px;
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 48px 48px;
+      background-position: right top;
+    }
+    .hero-grid {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: clamp(32px, 5vw, 72px); align-items: center;
+    }
+    .hero h1 {
+      margin: 0 0 20px;
+      font-size: clamp(2.6rem, 4.4vw, 3.8rem);
+      font-weight: 450;
+      line-height: 1.03;
+      letter-spacing: -0.032em;
+    }
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 17px;
+      line-height: 1.6;
+      color: var(--fg-2);
+      max-width: 54ch;
+    }
+    .hero-sub strong { color: var(--fg); font-weight: 500; }
+
+    /* Agent Setup Collapsible Prompt */
+    .agent-box {
+      border: 1px solid var(--line);
+      background: var(--bg);
+      border-radius: var(--radius-md);
+      margin-bottom: 24px;
+      overflow: hidden;
+      box-shadow: var(--shadow-soft);
+      max-width: 580px;
+    }
+    .agent-box-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px;
+    }
+    .agent-box-toggle {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: none; border: 0; padding: 0; cursor: pointer;
+      font-size: 13.5px; color: var(--fg); font-family: inherit; user-select: none;
+    }
+    .agent-box summary::-webkit-details-marker { display: none; }
+    .agent-summary-left { display: inline-flex; align-items: center; gap: 10px; }
+    .agent-dots { display: inline-flex; }
+    .agent-dots span {
+      width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--bg);
+      margin-left: -5px; display: inline-grid; place-items: center;
+      font-size: 9px; font-weight: 700; color: #fff;
+    }
+    .agent-dots span:first-child { margin-left: 0; }
+    .copy-mini {
+      background: var(--fg); color: var(--bg); border: 0; border-radius: var(--radius-sm);
+      padding: 5px 10px; font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit;
+    }
+    .copy-mini:hover { opacity: 0.86; }
+    .agent-prompt-body {
+      border-top: 1px solid var(--line-soft);
+      background: var(--bg-2);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 12.2px;
+      line-height: 1.55;
+      color: var(--fg-2);
+      margin: 0;
+    }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .cta-note { font-size: 13px; color: var(--fg-3); margin: 0 0 30px; }
+
+    .hero-metrics {
+      display: flex; flex-wrap: wrap; gap: 40px;
+      padding-top: 22px; border-top: 1px solid var(--line-soft);
+    }
+    .metric-val { font-size: 24px; font-weight: 450; letter-spacing: -0.02em; line-height: 1.15; }
+    .metric-lbl { font-size: 12.5px; color: var(--fg-3); margin-top: 3px; }
+
+    /* Interactive Gate Plane Visual */
+    .gate-stage {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-soft);
+      overflow: hidden;
+    }
+    .gate-stage-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 18px; border-bottom: 1px solid var(--line-soft);
+      font-size: 12px; color: var(--fg-3); font-family: var(--font-mono);
+    }
+    .gate-plane-label { color: var(--accent); font-weight: 500; }
+    .gate-body { padding: 22px 18px; display: grid; gap: 16px; }
+    .gate-diagram {
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center;
+    }
+    .gate-node {
+      border: 1px solid var(--line); border-radius: var(--radius-sm);
+      padding: 13px 14px; background: var(--bg-2); font-size: 12.5px;
+    }
+    .gate-node-title { font-weight: 600; font-size: 12.5px; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .gate-node-sub { color: var(--fg-3); font-family: var(--font-mono); font-size: 11.2px; line-height: 1.5; white-space: pre-line; }
+    .gate-divider {
+      width: 2px; height: 102px; background: var(--accent); position: relative; border-radius: 2px;
+    }
+    .gate-divider::after {
+      content: "YOUR RULES"; position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--bg); border: 1px solid var(--accent); color: var(--accent);
+      font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+      padding: 3px 6px; border-radius: 9999px; letter-spacing: 0.04em; white-space: nowrap;
+    }
+    .gate-output {
+      border: 1px solid var(--line); border-radius: var(--radius-sm);
+      padding: 14px; background: var(--bg-2);
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.55;
+      color: var(--fg-2); white-space: pre-wrap; margin: 0;
+    }
+    .gate-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      padding: 12px 18px 16px; border-top: 1px solid var(--line-soft);
+      background: var(--bg-2);
+    }
+    .gate-tab {
+      background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm);
+      padding: 8px 10px; cursor: pointer; text-align: left; font-family: inherit;
+      transition: border-color 140ms var(--ease);
+    }
+    .gate-tab[aria-selected="true"] { border-color: var(--fg); }
+    .gate-tab strong { display: block; font-size: 12px; color: var(--fg); }
+    .gate-tab span { display: block; font-size: 11px; color: var(--fg-3); }
+
+    /* Badge */
+    .badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+      padding: 2px 7px; border-radius: 9999px;
+    }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-bad { background: var(--bad-soft); color: var(--bad); }
+
+    /* Anchor Strip */
+    .anchor-strip {
+      border-top: 1px solid var(--line-soft);
+      border-bottom: 1px solid var(--line-soft);
+      background: var(--bg);
+    }
+    .anchor-strip-inner {
+      display: flex; align-items: center; gap: 24px; overflow-x: auto;
+      padding: 12px 0; font-size: 13px; color: var(--fg-3); white-space: nowrap;
+    }
+    .anchor-strip-inner strong { color: var(--fg-2); font-weight: 500; }
+    .anchor-strip-inner a:hover { color: var(--fg); }
+
+    /* Sections */
+    section.block { padding: 84px 0; border-bottom: 1px solid var(--line-soft); }
+    .eyebrow {
+      font-family: var(--font-mono); font-size: 11.5px; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--fg-3); margin: 0 0 12px;
+    }
+    section.block h2 {
+      margin: 0 0 14px;
+      font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+      font-weight: 450; line-height: 1.18; letter-spacing: -0.028em;
+      max-width: 28ch;
+    }
+    .section-lead {
+      margin: 0 0 40px; font-size: 16.5px; color: var(--fg-2); max-width: 64ch;
+    }
+
+    /* 3-col Problem */
+    .cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; }
+    .rule-item { padding-top: 20px; border-top: 1px solid var(--line); }
+    .rule-item h3 { margin: 0 0 8px; font-size: 17px; font-weight: 500; letter-spacing: -0.015em; }
+    .rule-item p { margin: 0; font-size: 15px; color: var(--fg-2); line-height: 1.62; }
+
+    /* 4-col Solution */
+    .cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+    .stat-card {
+      padding: 22px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-2);
+    }
+    .stat-card .kicker { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-3); letter-spacing: 0.06em; text-transform: uppercase; }
+    .stat-card .big { font-size: 26px; font-weight: 450; letter-spacing: -0.025em; margin: 10px 0 4px; }
+    .stat-card .sub { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+    .stat-card p { margin: 0; font-size: 14px; color: var(--fg-2); line-height: 1.58; }
+
+    /* Compare */
+    .compare-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .story-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .story-pill {
+      padding: 7px 14px; border-radius: 9999px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--fg-2); font-size: 13px; cursor: pointer; font-family: inherit;
+    }
+    .story-pill[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+    .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .compare-card {
+      border: 1px solid var(--line); border-radius: var(--radius-md); padding: 24px; background: var(--bg-2);
+    }
+    .compare-card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .compare-meta { font-family: var(--font-mono); font-size: 11.8px; color: var(--fg-3); margin-bottom: 12px; }
+    .compare-card p { margin: 0; font-size: 14.5px; color: var(--fg-2); line-height: 1.62; }
+
+    /* Invariants Table Grid */
+    .inv-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--line); border-left: 1px solid var(--line);
+    }
+    .inv-cell {
+      padding: 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .inv-title { font-size: 15px; font-weight: 500; margin-bottom: 4px; letter-spacing: -0.01em; }
+    .inv-code { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); margin-bottom: 10px; }
+    .inv-cell p { margin: 0; font-size: 13.8px; color: var(--fg-2); line-height: 1.55; }
+
+    /* Endpoints List */
+    .api-list { border-top: 1px solid var(--line); }
+    .api-row {
+      display: grid; grid-template-columns: 72px minmax(260px, 380px) 1fr;
+      gap: 20px; align-items: baseline; padding: 18px 0;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .verb { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+    .verb-post { color: var(--verb-post); }
+    .verb-get { color: var(--verb-get); }
+    .api-path { font-family: var(--font-mono); font-size: 13.5px; color: var(--fg); }
+    .api-desc { font-size: 14.5px; color: var(--fg-2); }
+
+    /* MCP Card */
+    .mcp-card {
+      border: 1px solid var(--line); border-radius: var(--radius-lg);
+      padding: 32px; background: var(--bg-2);
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; align-items: center;
+    }
+    .mcp-pre {
+      margin: 0; background: var(--bg); border: 1px solid var(--line);
+      border-radius: var(--radius-md); padding: 20px;
+      font-family: var(--font-mono); font-size: 12.5px; line-height: 1.62;
+      overflow-x: auto; color: var(--fg);
+    }
+
+    /* FAQ */
+    .faq-list { border-top: 1px solid var(--line); max-width: 960px; }
+    .faq-item { border-bottom: 1px solid var(--line); }
+    .faq-item summary {
+      list-style: none; padding: 20px 0; cursor: pointer;
+      display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center;
+      font-size: 16px; font-weight: 450;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-num { font-family: var(--font-mono); font-size: 12px; color: var(--fg-3); }
+    .faq-item p { margin: 0 0 20px 56px; font-size: 15px; color: var(--fg-2); max-width: 68ch; line-height: 1.62; }
+
+    /* Final CTA */
+    .final-cta { padding: 92px 0; text-align: center; }
+    .final-cta h2 { margin: 0 auto 12px; max-width: 24ch; font-size: clamp(1.9rem, 3vw, 2.6rem); font-weight: 450; letter-spacing: -0.03em; }
+    .final-cta p { margin: 0 auto 26px; color: var(--fg-2); max-width: 52ch; font-size: 16px; }
+    .final-cta .cta-row { justify-content: center; margin-bottom: 0; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--line-soft);
+      padding: 48px 0 36px;
+      font-size: 13px; color: var(--fg-2);
+    }
+    .footer-grid {
+      display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; margin-bottom: 32px;
+    }
+    footer h4 { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; color: var(--fg); }
+    footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    footer a:hover { color: var(--fg); }
+    .footer-bottom {
+      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding-top: 20px; border-top: 1px solid var(--line-soft); color: var(--fg-3); font-size: 12px;
+    }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+
+    @media (max-width: 1100px) {
+      .inv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 960px) {
+      .hero-grid, .mcp-card { grid-template-columns: 1fr; }
+      .cols-3, .compare-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .api-row { grid-template-columns: 60px 1fr; }
+      .api-desc { grid-column: 1 / -1; }
+      .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .inv-grid, .cols-4 { grid-template-columns: 1fr; }
+      .gate-tabs { grid-template-columns: repeat(2, 1fr); }
+      .gate-diagram { grid-template-columns: 1fr; }
+      .gate-divider { width: 100%; height: 2px; margin: 6px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="sr-only" aria-live="polite" id="liveAnnouncer"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Sentinel</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#problem">The constraint</a>
+        <a href="#compare">Before &amp; after</a>
+        <a href="#invariants">What it checks</a>
+        <a href="#api">API</a>
+        <a href="#mcp">Connect agents</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="pill pill-secondary pill-sm" href="https://api.sentinel.etentlabs.com/docs">API docs</a>
+        <a class="pill pill-primary pill-sm" href="https://api.sentinel.etentlabs.com/ui">Open dashboard</a>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1>Don't just trust<br />your agents' PRs.</h1>
+          <p class="hero-sub">
+            Your coding agents open pull requests in seconds, so reviewing their output becomes the real bottleneck. <strong>Sentinel</strong> gives you total clarity without ambiguity: it reads how your repo is actually structured, enforces the rules you approve, and tells your agent exactly what broke before it ever reaches your queue.
+          </p>
+
+          <div class="agent-box">
+            <div class="agent-box-head">
+              <button type="button" class="agent-box-toggle" id="agentToggle" aria-expanded="true" aria-controls="agentPrompt">
+                <span class="agent-dots" aria-hidden="true">
+                  <span style="background:#d97757">C</span>
+                  <span style="background:#171717">X</span>
+                  <span style="background:#2563eb">G</span>
+                </span>
+                <span>Connect your coding agent in 2 minutes</span>
+              </button>
+              <button type="button" class="copy-mini" id="copyPromptBtn">Copy prompt</button>
+            </div>
+            <pre class="agent-prompt-body" id="agentPrompt">Connect this repository to Sentinel so you can check your own changes before opening a PR. Read <span id="originHint">https://api.sentinel.etentlabs.com</span>/SKILL.md and follow it.</pre>
+          </div>
+
+          <div class="cta-row">
+            <a class="pill pill-primary" href="https://api.sentinel.etentlabs.com/ui">Open live dashboard</a>
+            <a class="pill pill-secondary" href="https://api.sentinel.etentlabs.com/docs">See the API</a>
+          </div>
+          <p class="cta-note">Runs on your own machine or cloud. Your code never trains an AI model.</p>
+
+          <div class="hero-metrics num">
+            <div>
+              <div class="metric-val">7 checks</div>
+              <div class="metric-lbl">No architectural drift</div>
+            </div>
+            <div>
+              <div class="metric-val">0 guesswork</div>
+              <div class="metric-lbl">AI never blocks merges</div>
+            </div>
+            <div>
+              <div class="metric-val">4 MCP tools</div>
+              <div class="metric-lbl">Shorten the fix loop</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Gate Plane Visual -->
+        <div class="gate-stage" aria-label="Interactive example of Sentinel checking agent pull requests">
+          <div class="gate-stage-head">
+            <span>acme/payments-api</span>
+            <span class="gate-plane-label">Click a scenario below</span>
+          </div>
+          <div class="gate-body">
+            <div class="gate-diagram">
+              <div class="gate-node">
+                <div class="gate-node-title">
+                  <span id="simActor">claude/rotate-key</span>
+                  <span class="badge badge-bad" id="simTier">critical</span>
+                </div>
+                <div class="gate-node-sub" id="simInput">PR #42 · server.pem
++12 / -4 lines</div>
+              </div>
+              <div class="gate-divider" aria-hidden="true"></div>
+              <div class="gate-node">
+                <div class="gate-node-title">
+                  <span>Outcome</span>
+                  <span class="badge badge-bad" id="simBadge">Blocked</span>
+                </div>
+                <div class="gate-node-sub" id="simRule">Never commit keys
+You never get pinged</div>
+              </div>
+            </div>
+            <pre class="gate-output" id="simJson">Sent back to your agent:
+"Remove server.pem before opening this PR. Files matching *.pem are protected by your org baseline."
+
+If this is an emergency, a team lead can grant an expiring waiver.</pre>
+          </div>
+          <div class="gate-tabs" role="tablist" aria-label="Pull request scenarios">
+            <button class="gate-tab" type="button" role="tab" aria-selected="true" data-case="block">
+              <strong>Key leaked</strong><span>Stopped early</span>
+            </button>
+            <button class="gate-tab" type="button" role="tab" aria-selected="false" data-case="self">
+              <strong>Self-fixed</strong><span>Tests added</span>
+            </button>
+            <button class="gate-tab" type="button" role="tab" aria-selected="false" data-case="escalate">
+              <strong>Migration</strong><span>Needs owner</span>
+            </button>
+            <button class="gate-tab" type="button" role="tab" aria-selected="false" data-case="waived">
+              <strong>Hotfix</strong><span>Approved once</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Anchor Strip -->
+    <div class="anchor-strip">
+      <div class="container anchor-strip-inner">
+        <strong>Jump to</strong>
+        <a href="#problem">Why it matters</a>
+        <a href="#solution">How it helps you</a>
+        <a href="#compare">Before &amp; after</a>
+        <a href="#invariants">What it catches</a>
+        <a href="#api">API</a>
+        <a href="#mcp">Connect agents</a>
+        <a href="#faq">FAQ</a>
+      </div>
+    </div>
+
+    <!-- Problem -->
+    <section class="block" id="problem">
+      <div class="container">
+        <p class="eyebrow">The real constraint</p>
+        <h2>Looking at how teams ship today, it comes down to three gaps.</h2>
+        <div class="cols-3">
+          <article class="rule-item">
+            <h3>First, LLM reviewers guess</h3>
+            <p>An AI reviewer might catch a missing test on one run and miss it on the next. In production, you can't celebrate a green check just because the prompt sounded confident. You need to inspect the actual output against the same rule every time.</p>
+          </article>
+          <article class="rule-item">
+            <h3>Second, you become the bottleneck</h3>
+            <p>Because agents open PRs fast, you end up spending your afternoon repeating the same comments: add the test, stay out of that directory, add a rollback. In essence, the coding got faster while your review loop stayed manual.</p>
+          </article>
+          <article class="rule-item">
+            <h3>Finally, flat rules drift</h3>
+            <p>Simple folder blocklists don't see a forbidden layer import or a <code>DROP TABLE</code> sitting inside a large diff. At the same time, strict commit checks break the moment <code>main</code> moves ahead of your branch.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Solution -->
+    <section class="block" id="solution">
+      <div class="container">
+        <p class="eyebrow">How it works</p>
+        <h2>You can think of Sentinel from two perspectives.</h2>
+        <p class="section-lead">On one hand, AI drafts suggested guardrails from your real repository structure. On the other hand, only the rules you test and approve decide pass or fail. So when you weave both together, you get a review gate that actually works on the ground.</p>
+        <div class="cols-4">
+          <div class="stat-card">
+            <div class="kicker">Deterministic</div>
+            <div class="big num">100%</div>
+            <div class="sub">Total clarity, no ambiguity</div>
+            <p>Every block points to an approved rule and the exact file and line. You always know why a PR stopped.</p>
+          </div>
+          <div class="stat-card">
+            <div class="kicker">Faster loop</div>
+            <div class="big num">&lt; 2s</div>
+            <div class="sub">Fixed before review</div>
+            <p>What it does is shorten the loop: your agent checks its own diff locally and fixes mistakes before you see them.</p>
+          </div>
+          <div class="stat-card">
+            <div class="kicker">Risk tiers</div>
+            <div class="big num">4 tiers</div>
+            <div class="sub">Right eyes on real risk</div>
+            <p>Small, safe changes move fast. Auth, billing, migrations, and widely imported code wait for a human owner.</p>
+          </div>
+          <div class="stat-card">
+            <div class="kicker">Governance</div>
+            <div class="big num">RBAC</div>
+            <div class="sub">No self-approved rules</div>
+            <p>Of course, an agent shouldn't grade its own homework. Only your admins can turn on rules or grant expiring waivers.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- With vs Without -->
+    <section class="block" id="compare">
+      <div class="container">
+        <div class="compare-head">
+          <div>
+            <p class="eyebrow">Before &amp; after</p>
+            <h2 style="margin-bottom:0">What changes on your very next PR</h2>
+          </div>
+          <div class="story-pills" role="group" aria-label="Comparison scenarios">
+            <button class="story-pill" type="button" aria-pressed="true" data-story="0">Missing test</button>
+            <button class="story-pill" type="button" aria-pressed="false" data-story="1">Bad import</button>
+            <button class="story-pill" type="button" aria-pressed="false" data-story="2">Risky migration</button>
+          </div>
+        </div>
+        <div class="compare-grid">
+          <article class="compare-card">
+            <h3><span class="badge badge-ok">With Sentinel</span> <span id="storyTitleWith">Your agent fixes it before you look</span></h3>
+            <div class="compare-meta num" id="storyMetaWith">Pre-flight check · 1 quick retry · 0 comments from you</div>
+            <p id="storyBodyWith">Your agent edits billing code and checks its diff. Sentinel tells it to update <code>tests/test_billing.py</code> too. It adds the test, passes cleanly, and opens one PR you can actually merge.</p>
+          </article>
+          <article class="compare-card">
+            <h3><span class="badge badge-bad">Without Sentinel</span> <span id="storyTitleWithout">Back-and-forth in PR comments</span></h3>
+            <div class="compare-meta num" id="storyMetaWithout">You catch it manually · 2–3 rounds of review</div>
+            <p id="storyBodyWithout">Nothing catches the missing test until you open the PR. You ask for a test, wait for the agent to re-run, review again—and hope it doesn't happen on the next PR.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Invariants -->
+    <section class="block" id="invariants">
+      <div class="container">
+        <p class="eyebrow">What it catches</p>
+        <h2>Real guardrails built for production, not just folder lists.</h2>
+        <p class="section-lead">Before you turn any rule on, you can backtest it against your recent PR history. That way you see the exact hit rate first and avoid noisy blocks on day one.</p>
+        <div class="inv-grid">
+          <div class="inv-cell"><div class="inv-title">Keep secrets out</div><div class="inv-code">path_blocklist</div><p>Block edits to keys, <code>.env</code> files, or sensitive infra paths with clear feedback.</p></div>
+          <div class="inv-cell"><div class="inv-title">Keep bots in their lane</div><div class="inv-code">path_allowlist</div><p>Let maintenance agents edit docs or dependencies without touching core code.</p></div>
+          <div class="inv-cell"><div class="inv-title">Require matching tests</div><div class="inv-code">co_change_required</div><p>If billing code changes, make sure its paired test file changes right alongside it.</p></div>
+          <div class="inv-cell"><div class="inv-title">Protect your architecture</div><div class="inv-code">import_boundary</div><p>Stop domain logic from pulling in database or HTTP code behind your back.</p></div>
+          <div class="inv-cell"><div class="inv-title">Keep PRs reviewable</div><div class="inv-code">diff_budget</div><p>Stop agents from turning a one-line fix into a 40-file refactor you can't read.</p></div>
+          <div class="inv-cell"><div class="inv-title">Block risky patterns</div><div class="inv-code">forbidden_pattern</div><p>Catch <code>eval()</code> or unsafe calls on the exact line added before merge.</p></div>
+          <div class="inv-cell"><div class="inv-title">Guard database changes</div><div class="inv-code">schema_migration_guard</div><p>Catch <code>DROP TABLE</code> calls and missing rollback paths automatically.</p></div>
+          <div class="inv-cell"><div class="inv-title">One floor for every repo</div><div class="inv-code">org_baseline</div><p>Set security rules once for your whole org so no single repo can turn them off.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- API -->
+    <section class="block" id="api">
+      <div class="container">
+        <p class="eyebrow">Simple API</p>
+        <h2>Four endpoints to plug into your workflow</h2>
+        <p class="section-lead">Every decision is saved, searchable, and tied to the exact rule version active at the time. Full schema lives at <a href="https://api.sentinel.etentlabs.com/docs" style="text-decoration:underline">/docs</a>.</p>
+        <div class="api-list">
+          <div class="api-row">
+            <span class="verb verb-post">POST</span>
+            <span class="api-path">/reviews/pull-requests</span>
+            <span class="api-desc">Check a PR (or dry-run a local diff) and get back pass/block, risk level, and plain fix hints.</span>
+          </div>
+          <div class="api-row">
+            <span class="verb verb-post">POST</span>
+            <span class="api-path">/webhooks/github</span>
+            <span class="api-desc">Connect GitHub directly so pushes update your repo profile and PRs get checked automatically.</span>
+          </div>
+          <div class="api-row">
+            <span class="verb verb-post">POST</span>
+            <span class="api-path">/policies/repositories/{repo}/drafts/{id}/approve</span>
+            <span class="api-desc">Turn on a rule draft after you inspect and test it against past PRs.</span>
+          </div>
+          <div class="api-row">
+            <span class="verb verb-get">GET</span>
+            <span class="api-path">/reviews/telemetry</span>
+            <span class="api-desc">See which agents pass first try and which rules trip them up most often.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MCP -->
+    <section class="block" id="mcp">
+      <div class="container">
+        <div class="mcp-card">
+          <div>
+            <p class="eyebrow">Connect your agents</p>
+            <h2 style="margin-bottom:12px">Let your agents check their work before you see it.</h2>
+            <p class="section-lead" style="margin-bottom:20px">Drop Sentinel's MCP server into Claude Code, Cursor, Codex, or any MCP client. Your agent reads your rules up front and verifies its diff before opening a PR.</p>
+            <button type="button" class="pill pill-secondary pill-sm" id="copyMcpBtn">Copy MCP config</button>
+          </div>
+          <div>
+            <pre class="mcp-pre" id="mcpSnippet">{
+  "mcpServers": {
+    "sentinel": {
+      "command": "python",
+      "args": ["-m", "mcp_server.server"],
+      "env": {
+        "SENTINEL_URL": "<span id="mcpOrigin">https://api.sentinel.etentlabs.com</span>",
+        "SENTINEL_API_KEY": "&lt;review-scope-key&gt;"
+      }
+    }
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="block" id="faq">
+      <div class="container">
+        <p class="eyebrow">FAQ</p>
+        <h2 style="margin-bottom:32px">Questions teams usually ask first</h2>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary><span class="faq-num">01</span><span>Will an AI ever block my PR by mistake?</span><span>+</span></summary>
+            <p>No. AI only drafts candidate rules and optional review notes. Only the rules you have explicitly reviewed and approved can actually block a merge.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span class="faq-num">02</span><span>What happens if <code>main</code> moves while my agent is working?</span><span>+</span></summary>
+            <p>It keeps moving. Sentinel validates against your latest compatible repo profile as long as core config files haven't drifted, which also means unrelated commits won't stall your team.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span class="faq-num">03</span><span>Can an agent approve its own rule change or skip a check?</span><span>+</span></summary>
+            <p>No. Agents receive a check-only key. Approving rules, updating org baselines, or issuing waivers requires a separate admin key held by your team.</p>
+          </details>
+          <details class="faq-item">
+            <summary><span class="faq-num">04</span><span>What if I need to ship an emergency hotfix right now?</span><span>+</span></summary>
+            <p>That being said, production still comes first. An admin can grant a short, expiring waiver scoped to that specific PR and rule with a written reason. Everything stays logged so you can clean it up afterward.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="final-cta">
+      <div class="container">
+        <h2>Spend less time policing PRs. Spend more time building.</h2>
+        <p>Open the live dashboard to inspect the repo profile, test a draft rule on past PRs, and see how your agents are actually performing. If you see fit, plug in the MCP server and shorten the loop today.</p>
+        <div class="cta-row">
+          <a class="pill pill-primary" href="https://api.sentinel.etentlabs.com/ui">Open live dashboard</a>
+          <a class="pill pill-secondary" href="https://api.sentinel.etentlabs.com/SKILL.md">Read SKILL.md</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand" style="margin-bottom:8px">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>Sentinel</span>
+          </div>
+          <div style="max-width:34ch;color:var(--fg-3)">Clear, predictable PR checks for teams shipping with coding agents.</div>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <ul>
+            <li><a href="https://api.sentinel.etentlabs.com/ui">Live dashboard</a></li>
+            <li><a href="#invariants">What it catches</a></li>
+            <li><a href="#mcp">MCP server</a></li>
+            <li><a href="https://api.sentinel.etentlabs.com/metrics">Metrics</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Developers</h4>
+          <ul>
+            <li><a href="https://api.sentinel.etentlabs.com/docs">API reference</a></li>
+            <li><a href="https://api.sentinel.etentlabs.com/openapi.json">OpenAPI spec</a></li>
+            <li><a href="https://api.sentinel.etentlabs.com/healthz">Health check</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>For agents</h4>
+          <ul>
+            <li><a href="https://api.sentinel.etentlabs.com/llms.txt">llms.txt</a></li>
+            <li><a href="https://api.sentinel.etentlabs.com/SKILL.md">SKILL.md</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Sentinel</span>
+        <span>You approve the rules. Sentinel enforces them.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const saved = localStorage.getItem('sentinel-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('sentinel-theme', next);
+    });
+
+    document.getElementById('originHint').textContent = 'https://api.sentinel.etentlabs.com';
+    const mcpOrigin = document.getElementById('mcpOrigin');
+    if (mcpOrigin) mcpOrigin.textContent = 'https://api.sentinel.etentlabs.com';
+
+    const announce = (msg) => {
+      const el = document.getElementById('liveAnnouncer');
+      el.textContent = '';
+      setTimeout(() => { el.textContent = msg; }, 10);
+    };
+
+    async function copyText(text, btn, label) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const prev = btn.textContent;
+        btn.textContent = 'Copied';
+        announce(label + ' copied to clipboard');
+        setTimeout(() => { btn.textContent = prev; }, 1500);
+      } catch {
+        announce('Unable to copy to clipboard');
+      }
+    }
+
+    document.getElementById('agentToggle').addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      const body = document.getElementById('agentPrompt');
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!expanded));
+      body.hidden = expanded;
+    });
+
+    document.getElementById('copyPromptBtn').addEventListener('click', (e) => {
+      copyText(document.getElementById('agentPrompt').textContent.trim(), e.target, 'Agent setup prompt');
+    });
+    document.getElementById('copyMcpBtn').addEventListener('click', (e) => {
+      copyText(document.getElementById('mcpSnippet').textContent.trim(), e.target, 'MCP configuration');
+    });
+
+    const CASES = {
+      block: {
+        actor: 'claude/rotate-key', tier: 'critical', tierCls: 'badge-bad',
+        input: 'PR #42 · server.pem\n+12 / -4 lines',
+        badge: 'Blocked', badgeCls: 'badge-bad',
+        rule: 'Never commit keys\nYou never get pinged',
+        json: `Sent back to your agent:\n"Remove server.pem before opening this PR. Files matching *.pem are protected by your org baseline."\n\nIf this is an emergency, a team lead can grant an expiring waiver.`
+      },
+      self: {
+        actor: 'codex/tax-calc', tier: 'low risk', tierCls: 'badge-ok',
+        input: 'PR #43 · billing.py + test_billing.py\n+38 / -6 lines',
+        badge: 'Ready', badgeCls: 'badge-ok',
+        rule: 'Matching test included\nSafe for fast merge',
+        json: `Your agent caught the missing test locally, added tests/test_billing.py, and re-checked green before opening PR #43.\n\nResult: low risk, zero review comments needed.`
+      },
+      escalate: {
+        actor: 'copilot/user-idx', tier: 'high risk', tierCls: 'badge-warn',
+        input: 'PR #44 · alembic/0009.py\n+22 / -0 lines',
+        badge: 'Owner review', badgeCls: 'badge-warn',
+        rule: 'Database migration\nTagged @db-owners',
+        json: `Held for human sign-off:\n"This PR touches alembic/versions/0009.py without a downgrade() path. Add a rollback step and confirm with @db-owners."`
+      },
+      waived: {
+        actor: 'claude/hotfix', tier: 'medium', tierCls: 'badge-warn',
+        input: 'PR #45 · config/prod.yaml\nwaived by joshua (12h)',
+        badge: 'Allowed once', badgeCls: 'badge-ok',
+        rule: 'Temporary waiver\nLogged & expiring',
+        json: `Emergency fix cleared by joshua:\nReason: "Staging cert rotation before peak traffic."\nExpires automatically in 12 hours.`
+      }
+    };
+
+    document.querySelectorAll('.gate-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.gate-tab').forEach((b) => b.setAttribute('aria-selected', 'false'));
+        btn.setAttribute('aria-selected', 'true');
+        const c = CASES[btn.dataset.case];
+        document.getElementById('simActor').textContent = c.actor;
+        const tier = document.getElementById('simTier');
+        tier.textContent = c.tier; tier.className = 'badge ' + c.tierCls;
+        document.getElementById('simInput').textContent = c.input;
+        const badge = document.getElementById('simBadge');
+        badge.textContent = c.badge; badge.className = 'badge ' + c.badgeCls;
+        document.getElementById('simRule').textContent = c.rule;
+        document.getElementById('simJson').textContent = c.json;
+      });
+    });
+
+    const STORIES = [
+      {
+        tw: 'Your agent fixes it before you look',
+        mw: 'Pre-flight check · 1 quick retry · 0 comments from you',
+        bw: 'Your agent edits billing code and checks its diff. Sentinel tells it to update tests/test_billing.py too. It adds the test, passes cleanly, and opens one PR you can actually merge.',
+        to: 'Back-and-forth in PR comments',
+        mo: 'You catch it manually · 2–3 rounds of review',
+        bo: 'Nothing catches the missing test until you open the PR. You ask for a test, wait for the agent to re-run, review again—and hope it does not happen on the next PR.'
+      },
+      {
+        tw: 'Caught before architecture decays',
+        mw: 'Exact import & file cited · fixed in one edit',
+        bw: 'Sentinel catches domain code importing database code directly and tells your agent to use an interface instead—keeping your codebase clean without you policing every diff.',
+        to: 'Hidden coupling sneaks into main',
+        mo: 'Tests pass · discovered weeks later',
+        bo: 'The PR compiles and tests are green, so a quick skim misses the shortcut. Six months later, changing your database breaks half your business logic.'
+      },
+      {
+        tw: 'Unsafe database change stopped cold',
+        mw: 'Blocked automatically · rollback requested',
+        bw: 'A DROP TABLE with no downgrade path gets blocked right away with clear instructions to write a safe, reversible migration instead.',
+        to: 'Broken deploy or lost data',
+        mo: 'Caught late in staging (or production)',
+        bo: 'A fast autonomous refactor slips a destructive migration inside a larger PR where it is easy for a tired human reviewer to miss.'
+      }
+    ];
+
+    document.querySelectorAll('.story-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.story-pill').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+        const s = STORIES[Number(btn.dataset.story)];
+        document.getElementById('storyTitleWith').textContent = s.tw;
+        document.getElementById('storyMetaWith').textContent = s.mw;
+        document.getElementById('storyBodyWith').textContent = s.bw;
+        document.getElementById('storyTitleWithout').textContent = s.to;
+        document.getElementById('storyMetaWithout').textContent = s.mo;
+        document.getElementById('storyBodyWithout').textContent = s.bo;
+      });
+    });
+  </script>
+</body>
+</html>

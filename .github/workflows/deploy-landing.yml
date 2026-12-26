@@ -1,0 +1,38 @@
+name: Deploy Landing Site (Cloudflare Workers)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/landing.html"
+      - "landing/**"
+      - "scripts/build_landing.py"
+      - ".github/workflows/deploy-landing.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    name: Deploy sentinel.etentlabs.com
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build static landing bundle
+        env:
+          SENTINEL_API_ORIGIN: ${{ vars.SENTINEL_API_ORIGIN || 'https://api.sentinel.etentlabs.com' }}
+        run: python scripts/build_landing.py
+
+      - name: Deploy static assets to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: landing
+          wranglerVersion: "4"
