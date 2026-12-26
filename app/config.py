@@ -70,6 +70,10 @@ class Settings:
     default_policy_yaml_path: str = os.getenv("SENTINEL_POLICY_YAML_PATH", ".sentinel/policy.yaml")
     structured_logs: bool = _env_bool("SENTINEL_STRUCTURED_LOGS", True)
     public_url: str | None = os.getenv("SENTINEL_PUBLIC_URL")
+    cors_origins: str = os.getenv(
+        "SENTINEL_CORS_ORIGINS",
+        "https://sentinel.etentlabs.com,http://localhost:8091,http://127.0.0.1:8091",
+    )
 
 
 def load_settings() -> Settings:
@@ -119,6 +123,10 @@ def load_settings() -> Settings:
         default_policy_yaml_path=os.getenv("SENTINEL_POLICY_YAML_PATH", ".sentinel/policy.yaml"),
         structured_logs=_env_bool("SENTINEL_STRUCTURED_LOGS", True),
         public_url=os.getenv("SENTINEL_PUBLIC_URL"),
+        cors_origins=os.getenv(
+            "SENTINEL_CORS_ORIGINS",
+            "https://sentinel.etentlabs.com,http://localhost:8091,http://127.0.0.1:8091",
+        ),
     )
 
 

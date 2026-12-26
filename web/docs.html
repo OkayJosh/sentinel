@@ -210,6 +210,13 @@
     .ep-table th, .ep-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-soft); }
     .ep-table th { color: var(--fg-3); font-weight: 500; }
     .try-row { display: grid; gap: 8px; margin-top: 4px; }
+    .server-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--bg-2); margin-bottom: 18px; font-size: 13px;
+    }
+    .server-bar label { color: var(--fg-3); font-family: var(--font-mono); font-size: 11.5px; }
+    .server-bar input { max-width: 300px; flex: 1; }
     .try-input, .try-textarea {
       width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
       border-radius: 6px; padding: 8px 10px; font-family: var(--font-mono); font-size: 12px;
@@ -517,10 +524,26 @@ python -m cli.sentinel_cli telemetry --repo acme/payments-api</pre>
       return schema.type === 'string' ? '' : null;
     }
 
+    function getTargetBase() {
+      const stored = localStorage.getItem('sentinel-docs-target');
+      if (stored) return stored.replace(/\/+$/, '');
+      if (location.hostname === 'sentinel.etentlabs.com' || location.hostname.endsWith('.workers.dev')) {
+        return 'http://127.0.0.1:8091';
+      }
+      return location.origin;
+    }
+
+    function setTargetBase(val) {
+      const cleaned = (val || '').trim().replace(/\/+$/, '');
+      if (cleaned) localStorage.setItem('sentinel-docs-target', cleaned);
+      else localStorage.removeItem('sentinel-docs-target');
+    }
+
     function renderOpenApiSection() {
       if (!openApiSpec) {
-        return `<p class="lead">Loading live OpenAPI schema from <code class="inline">/openapi.json</code>…</p>`;
+        return `<p class="lead">Loading OpenAPI schema from <code class="inline">/openapi.json</code>…</p>`;
       }
+      const targetBase = getTargetBase();
       const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
       const blocks = [];
       let count = 0;
@@ -565,13 +588,19 @@ python -m cli.sentinel_cli telemetry --repo acme/payments-api</pre>
         }
       }
       return `
-        <p class="lead">Live documentation generated from <a class="inline" href="/openapi.json">/openapi.json</a> (${count} endpoints shown). Expand any route to inspect parameters or send a live request.</p>
+        <p class="lead">Schema generated from <a class="inline" href="/openapi.json">/openapi.json</a> (${count} endpoints shown). Expand any route to inspect parameters or send a live request to your local or deployed server.</p>
+        <div class="server-bar">
+          <label for="targetBaseInput">Target server</label>
+          <input class="try-input" id="targetBaseInput" value="${targetBase}" oninput="setTargetBase(this.value)" placeholder="http://127.0.0.1:8091" />
+        </div>
         ${blocks.length ? blocks.join('') : '<p>No endpoints match your search.</p>'}
       `;
     }
 
     async function runRequest(method, epId, hasBody) {
-      const path = document.getElementById(`${epId}_path`).value.trim();
+      const rawPath = document.getElementById(`${epId}_path`).value.trim();
+      const base = (document.getElementById('targetBaseInput')?.value || getTargetBase()).trim().replace(/\/+$/, '');
+      const url = /^https?:\/\//i.test(rawPath) ? rawPath : `${base}${rawPath.startsWith('/') ? '' : '/'}${rawPath}`;
       const key = document.getElementById(`${epId}_key`).value.trim();
       const statusEl = document.getElementById(`${epId}_status`);
       const respEl = document.getElementById(`${epId}_resp`);
@@ -582,7 +611,7 @@ python -m cli.sentinel_cli telemetry --repo acme/payments-api</pre>
       statusEl.textContent = 'Sending…';
       statusEl.className = 'mono';
       try {
-        const res = await fetch(path, opts);
+        const res = await fetch(url, opts);
         const text = await res.text();
         statusEl.textContent = `${res.status} ${res.statusText}`;
         statusEl.className = res.ok ? 'status-ok' : 'status-bad';

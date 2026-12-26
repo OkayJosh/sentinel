@@ -5,9 +5,12 @@ on:
     branches:
       - main
     paths:
-      - "web/landing.html"
+      - "web/**"
       - "landing/**"
-      - "scripts/build_landing.py"
+      - "scripts/**"
+      - "app/main.py"
+      - "app/api/**"
+      - "app/schemas.py"
       - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
 
@@ -24,9 +27,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build static landing bundle
+      - name: Install Python deps for OpenAPI export
+        run: pip install -r requirements.txt
+
+      - name: Build static landing + docs + openapi + installers bundle
         env:
-          SENTINEL_API_ORIGIN: ${{ vars.SENTINEL_API_ORIGIN || 'https://api.sentinel.etentlabs.com' }}
+          SENTINEL_SITE_ORIGIN: https://sentinel.etentlabs.com
+          SENTINEL_LOCAL_API_ORIGIN: http://127.0.0.1:8091
         run: python scripts/build_landing.py
 
       - name: Deploy static assets to Cloudflare Workers

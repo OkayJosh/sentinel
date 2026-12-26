@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: sentinel
+      POSTGRES_DB: sentinel
+    ports:
+      - "5439:5432"
+    volumes:
+      - sentinel_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://sentinel:sentinel@db:5432/sentinel
+      PROFILE_STALENESS_DAYS: "30"
+      PROFILING_MODE: "filesystem"
+      PROFILE_MATCH_MODE: "merge_base"
+      REPO_ROOT: "/repos"
+      GITHUB_API_BASE: "https://api.github.com"
+      SENTINEL_PUBLIC_URL: "http://127.0.0.1:8091"
+      SENTINEL_CORS_ORIGINS: "https://sentinel.etentlabs.com,http://localhost:8091,http://127.0.0.1:8091"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8091:8000"
+    volumes:
+      - sentinel_repos:/repos
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://sentinel:sentinel@db:5432/sentinel
+      PROFILE_WORKER_POLL_SECONDS: "5"
+      PROFILING_MODE: "filesystem"
+      REPO_ROOT: "/repos"
+      GOOGLE_AI_WORKSPACE_ENDPOINT: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - sentinel_repos:/repos
+
+volumes:
+  sentinel_pgdata:
+  sentinel_repos:

@@ -1,0 +1,28 @@
+# Sentinel — Deterministic PR Review Gate & Agent Guardrails
+
+> Fail-closed, repository-profiled PR review gate. LLMs propose draft invariants and advisory comments only; all blocking decisions are deterministic.
+
+## Agent & Human Entry Points
+- Landing page: https://sentinel.etentlabs.com/
+- Live dashboard: https://sentinel.etentlabs.com/ui
+- Agent setup guide: https://sentinel.etentlabs.com/SKILL.md
+- OpenAPI spec: https://sentinel.etentlabs.com/openapi.json
+- Interactive API docs: https://sentinel.etentlabs.com/docs
+- Health check: https://sentinel.etentlabs.com/healthz
+- Prometheus metrics: https://sentinel.etentlabs.com/metrics
+
+## Core Endpoints
+- POST http://127.0.0.1:8091/reviews/pull-requests — Evaluate a PR or run dry_run=true pre-flight validation.
+- POST http://127.0.0.1:8091/webhooks/github — HMAC-verified GitHub webhook receiver.
+- GET  http://127.0.0.1:8091/policies/repositories/{repo_id}/active — Active invariants merged with org baseline.
+- GET  http://127.0.0.1:8091/profiles/repositories/{repo_id}/latest — Latest AST architectural profile.
+- GET  http://127.0.0.1:8091/reviews/telemetry — Human vs. coding-agent pass/retry/risk telemetry.
+- POST http://127.0.0.1:8091/reviews/overrides — Time-bound PR+rule waiver (admin scope required).
+
+## MCP Server (stdio)
+Run: `SENTINEL_URL=http://127.0.0.1:8091 SENTINEL_API_KEY=<review-key> python -m mcp_server.server`
+Tools: `query_invariants`, `explain_repo_profile`, `dry_run_pr_check`, `get_telemetry`.
+
+## Local Self-Host Installers
+- macOS / Linux / Fedora: `curl -fsSL https://sentinel.etentlabs.com/install.sh | bash`
+- Windows (PowerShell): `irm https://sentinel.etentlabs.com/install.ps1 | iex`

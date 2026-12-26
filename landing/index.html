@@ -478,8 +478,8 @@
         <a href="#faq">FAQ</a>
       </nav>
       <div class="nav-actions">
-        <a class="pill pill-secondary pill-sm" href="https://api.sentinel.etentlabs.com/docs">API docs</a>
-        <a class="pill pill-primary pill-sm" href="https://api.sentinel.etentlabs.com/ui">Open dashboard</a>
+        <a class="pill pill-secondary pill-sm" href="/docs">API docs</a>
+        <button type="button" class="pill pill-primary pill-sm" onclick="openRunLocal()">Run locally</button>
         <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">◐</button>
       </div>
     </div>
@@ -507,12 +507,12 @@
               </button>
               <button type="button" class="copy-mini" id="copyPromptBtn">Copy prompt</button>
             </div>
-            <pre class="agent-prompt-body" id="agentPrompt">Connect this repository to Sentinel so you can check your own changes before opening a PR. Read <span id="originHint">https://api.sentinel.etentlabs.com</span>/SKILL.md and follow it.</pre>
+            <pre class="agent-prompt-body" id="agentPrompt">Connect this repository to Sentinel so you can check your own changes before opening a PR. Read <span id="originHint">https://sentinel.etentlabs.com</span>/SKILL.md and follow it.</pre>
           </div>
 
           <div class="cta-row">
-            <a class="pill pill-primary" href="https://api.sentinel.etentlabs.com/ui">Open live dashboard</a>
-            <a class="pill pill-secondary" href="https://api.sentinel.etentlabs.com/docs">See the API</a>
+            <button type="button" class="pill pill-primary" onclick="openRunLocal()">Run locally</button>
+            <a class="pill pill-secondary" href="/docs">See the API</a>
           </div>
           <p class="cta-note">Runs on your own machine or cloud. Your code never trains an AI model.</p>
 
@@ -705,7 +705,7 @@ If this is an emergency, a team lead can grant an expiring waiver.</pre>
       <div class="container">
         <p class="eyebrow">Simple API</p>
         <h2>Four endpoints to plug into your workflow</h2>
-        <p class="section-lead">Every decision is saved, searchable, and tied to the exact rule version active at the time. Full schema lives at <a href="https://api.sentinel.etentlabs.com/docs" style="text-decoration:underline">/docs</a>.</p>
+        <p class="section-lead">Every decision is saved, searchable, and tied to the exact rule version active at the time. Full schema lives at <a href="/docs" style="text-decoration:underline">/docs</a>.</p>
         <div class="api-list">
           <div class="api-row">
             <span class="verb verb-post">POST</span>
@@ -748,7 +748,7 @@ If this is an emergency, a team lead can grant an expiring waiver.</pre>
       "command": "python",
       "args": ["-m", "mcp_server.server"],
       "env": {
-        "SENTINEL_URL": "<span id="mcpOrigin">https://api.sentinel.etentlabs.com</span>",
+        "SENTINEL_URL": "<span id="mcpOrigin">http://127.0.0.1:8091</span>",
         "SENTINEL_API_KEY": "&lt;review-scope-key&gt;"
       }
     }
@@ -791,8 +791,8 @@ If this is an emergency, a team lead can grant an expiring waiver.</pre>
         <h2>Spend less time policing PRs. Spend more time building.</h2>
         <p>Open the live dashboard to inspect the repo profile, test a draft rule on past PRs, and see how your agents are actually performing. If you see fit, plug in the MCP server and shorten the loop today.</p>
         <div class="cta-row">
-          <a class="pill pill-primary" href="https://api.sentinel.etentlabs.com/ui">Open live dashboard</a>
-          <a class="pill pill-secondary" href="https://api.sentinel.etentlabs.com/SKILL.md">Read SKILL.md</a>
+          <button type="button" class="pill pill-primary" onclick="openRunLocal()">Run locally</button>
+          <a class="pill pill-secondary" href="/SKILL.md">Read SKILL.md</a>
         </div>
       </div>
     </section>
@@ -811,25 +811,25 @@ If this is an emergency, a team lead can grant an expiring waiver.</pre>
         <div>
           <h4>Product</h4>
           <ul>
-            <li><a href="https://api.sentinel.etentlabs.com/ui">Live dashboard</a></li>
+            <li><a href="#run-local" onclick="event.preventDefault();openRunLocal()">Run locally</a></li>
             <li><a href="#invariants">What it catches</a></li>
             <li><a href="#mcp">MCP server</a></li>
-            <li><a href="https://api.sentinel.etentlabs.com/metrics">Metrics</a></li>
+            <li><a href="http://127.0.0.1:8091/metrics">Metrics (local)</a></li>
           </ul>
         </div>
         <div>
           <h4>Developers</h4>
           <ul>
-            <li><a href="https://api.sentinel.etentlabs.com/docs">API reference</a></li>
-            <li><a href="https://api.sentinel.etentlabs.com/openapi.json">OpenAPI spec</a></li>
-            <li><a href="https://api.sentinel.etentlabs.com/healthz">Health check</a></li>
+            <li><a href="/docs">API reference</a></li>
+            <li><a href="/openapi.json">OpenAPI spec</a></li>
+            <li><a href="http://127.0.0.1:8091/healthz">Health check (local)</a></li>
           </ul>
         </div>
         <div>
           <h4>For agents</h4>
           <ul>
-            <li><a href="https://api.sentinel.etentlabs.com/llms.txt">llms.txt</a></li>
-            <li><a href="https://api.sentinel.etentlabs.com/SKILL.md">SKILL.md</a></li>
+            <li><a href="/llms.txt">llms.txt</a></li>
+            <li><a href="/SKILL.md">SKILL.md</a></li>
           </ul>
         </div>
       </div>
@@ -849,9 +849,9 @@ If this is an emergency, a team lead can grant an expiring waiver.</pre>
       localStorage.setItem('sentinel-theme', next);
     });
 
-    document.getElementById('originHint').textContent = 'https://api.sentinel.etentlabs.com';
+    document.getElementById('originHint').textContent = 'https://sentinel.etentlabs.com';
     const mcpOrigin = document.getElementById('mcpOrigin');
-    if (mcpOrigin) mcpOrigin.textContent = 'https://api.sentinel.etentlabs.com';
+    if (mcpOrigin) mcpOrigin.textContent = 'http://127.0.0.1:8091';
 
     const announce = (msg) => {
       const el = document.getElementById('liveAnnouncer');
@@ -974,5 +974,54 @@ If this is an emergency, a team lead can grant an expiring waiver.</pre>
       });
     });
   </script>
+
+  <dialog id="runLocalDialog" closedby="any" style="background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:26px;width:min(640px,94vw);box-shadow:0 24px 70px rgba(0,0,0,0.22);">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0;font-size:20px;font-weight:500;letter-spacing:-0.02em;">Run Sentinel locally</h3>
+        <p style="margin:4px 0 0;font-size:13.5px;color:var(--fg-2);">Installs Docker dependencies automatically, starts Postgres 16 + API + Worker, and opens your live dashboard at <code class="mono">http://127.0.0.1:8091/ui</code>.</p>
+      </div>
+      <button type="button" class="icon-btn" onclick="document.getElementById('runLocalDialog').close()" aria-label="Close">×</button>
+    </div>
+
+    <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;" role="tablist" aria-label="Operating system">
+      <button type="button" class="story-pill" id="osTabUnix" aria-pressed="true" onclick="switchInstallOs('unix')">macOS / Linux / Fedora</button>
+      <button type="button" class="story-pill" id="osTabWin" aria-pressed="false" onclick="switchInstallOs('win')">Windows (PowerShell)</button>
+      <button type="button" class="story-pill" id="osTabManual" aria-pressed="false" onclick="switchInstallOs('manual')">Manual Docker</button>
+    </div>
+
+    <pre id="installCmdBox" style="margin:0 0 12px;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:14px;font-family:var(--font-mono);font-size:12.5px;line-height:1.55;overflow-x:auto;color:var(--fg);">curl -fsSL https://sentinel.etentlabs.com/install.sh | bash</pre>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="pill pill-primary pill-sm" onclick="copyInstallCmd(this)">Copy command</button>
+        <a class="pill pill-secondary pill-sm" href="http://127.0.0.1:8091/ui" target="_blank" rel="noopener">Open 127.0.0.1:8091/ui ↗</a>
+      </div>
+      <a href="/install.sh" style="font-size:12px;color:var(--fg-3);text-decoration:underline;">Inspect install.sh</a>
+    </div>
+  </dialog>
+  <script>
+    const INSTALL_CMDS = {
+      unix: 'curl -fsSL https://sentinel.etentlabs.com/install.sh | bash',
+      win: 'irm https://sentinel.etentlabs.com/install.ps1 | iex',
+      manual: 'git clone https://github.com/OkayJosh/sentinel.git\ncd sentinel\ncp .env.sample .env\ndocker compose -f docker-compose.local.yaml up --build -d'
+    };
+    function openRunLocal() {
+      document.getElementById('runLocalDialog').showModal();
+    }
+    function switchInstallOs(os) {
+      document.getElementById('osTabUnix').setAttribute('aria-pressed', String(os === 'unix'));
+      document.getElementById('osTabWin').setAttribute('aria-pressed', String(os === 'win'));
+      document.getElementById('osTabManual').setAttribute('aria-pressed', String(os === 'manual'));
+      document.getElementById('installCmdBox').textContent = INSTALL_CMDS[os];
+    }
+    function copyInstallCmd(btn) {
+      copyText(document.getElementById('installCmdBox').textContent.trim(), btn, 'Install command');
+    }
+    document.getElementById('runLocalDialog').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) e.currentTarget.close();
+    });
+  </script>
+
 </body>
 </html>
