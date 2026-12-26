@@ -177,6 +177,16 @@ def build_openapi_and_agent_files() -> None:
 def copy_installers() -> None:
     shutil.copyfile(ROOT / "scripts" / "install.sh", LANDING_DIR / "install.sh")
     shutil.copyfile(ROOT / "scripts" / "install.ps1", LANDING_DIR / "install.ps1")
+    src_assets = ROOT / "web" / "assets"
+    if src_assets.is_dir():
+        dst_assets = LANDING_DIR / "assets"
+        dst_assets.mkdir(parents=True, exist_ok=True)
+        for item in src_assets.iterdir():
+            if item.is_file():
+                shutil.copyfile(item, dst_assets / item.name)
+    favicon = ROOT / "web" / "favicon.ico"
+    if favicon.is_file():
+        shutil.copyfile(favicon, LANDING_DIR / "favicon.ico")
 
 
 def main() -> None:
