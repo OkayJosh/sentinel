@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <title>Sentinel — Live Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%23fff' stroke='%23171717' stroke-width='2.5'/%3E%3Crect x='12' y='12' width='8' height='8' rx='2' fill='%23c2410c'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -84,16 +85,16 @@
       <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Sentinel</span></a>
       <span class="muted">/ Live Dashboard</span>
     </div>
-    <div class="controls">
-      <input id="repoInput" placeholder="org/repo" aria-label="Repository ID" />
-      <input id="apiKeyInput" type="password" placeholder="API key (optional)" aria-label="API key" />
-      <button class="primary" onclick="loadAll()">Load repo</button>
-      <button class="secondary" onclick="openModal('onboardDialog')">+ Onboard repo</button>
-      <button class="secondary" onclick="openModal('waiverDialog')">+ Waiver</button>
-      <button class="secondary" onclick="openModal('draftDialog')">+ Draft rule</button>
+    <form class="controls" onsubmit="event.preventDefault(); loadAll();">
+      <input id="repoInput" placeholder="org/repo" aria-label="Repository ID" autocomplete="off" />
+      <input id="apiKeyInput" type="password" placeholder="API key (optional)" aria-label="API key" autocomplete="off" />
+      <button class="primary" type="submit">Load repo</button>
+      <button class="secondary" type="button" onclick="openModal('onboardDialog')">+ Onboard repo</button>
+      <button class="secondary" type="button" onclick="openModal('waiverDialog')">+ Waiver</button>
+      <button class="secondary" type="button" onclick="openModal('draftDialog')">+ Draft rule</button>
       <a class="muted" href="/docs" style="padding:0 4px">Docs</a>
       <button class="secondary" id="themeBtn" type="button" aria-label="Toggle theme">◐</button>
-    </div>
+    </form>
   </header>
 
   <main>
@@ -389,7 +390,9 @@
       const res = await fetch(`/policies/repositories/${repo}/export-yaml`, { headers: headers() });
       if (!res.ok) return toast(`Export failed: ${res.status}`, true);
       document.getElementById('yamlOut').textContent = await res.text();
-      document.getElementById('yamlCard').hidden = false;
+      const card = document.getElementById('yamlCard');
+      card.hidden = false;
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     async function backtestDraft(repo, id) {
