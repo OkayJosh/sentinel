@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Sentinel Docs — PR Gate API, MCP Server &amp; CLI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-2: #fafafa;
+      --bg-3: #f3f3f4;
+      --fg: #171717;
+      --fg-2: #525252;
+      --fg-3: #737373;
+      --line: #e5e5e5;
+      --line-soft: #efefef;
+      --accent: #c2410c;
+      --accent-soft: rgba(194, 65, 12, 0.08);
+      --verb-post: #0f766e; --verb-post-bg: rgba(15, 118, 110, 0.09);
+      --verb-get: #1d4ed8; --verb-get-bg: rgba(29, 78, 216, 0.09);
+      --verb-put: #b45309; --verb-put-bg: rgba(180, 83, 9, 0.09);
+      --verb-delete: #b91c1c; --verb-delete-bg: rgba(185, 28, 28, 0.09);
+      --ok: #15803d; --bad: #b91c1c;
+      --nav-bg: rgba(255, 255, 255, 0.85);
+      --font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0a0a0a;
+      --bg-2: #111111;
+      --bg-3: #1a1a1c;
+      --fg: #ededed;
+      --fg-2: #a8a8a8;
+      --fg-3: #858585;
+      --line: #262626;
+      --line-soft: #1b1b1b;
+      --accent: #fb923c;
+      --accent-soft: rgba(251, 146, 60, 0.13);
+      --verb-post: #5eead4; --verb-post-bg: rgba(94, 234, 212, 0.12);
+      --verb-get: #93c5fd; --verb-get-bg: rgba(147, 197, 253, 0.12);
+      --verb-put: #fcd34d; --verb-put-bg: rgba(252, 211, 77, 0.12);
+      --verb-delete: #fca5a5; --verb-delete-bg: rgba(252, 165, 165, 0.12);
+      --ok: #5fcf94; --bad: #f87171;
+      --nav-bg: rgba(10, 10, 10, 0.85);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--fg);
+      line-height: 1.62; -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre, .mono { font-family: var(--font-mono); }
+    .num { font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+    .skip-link {
+      position: absolute; left: -9999px; top: 8px; background: var(--fg); color: var(--bg);
+      padding: 8px 14px; border-radius: 9999px; font-size: 13px; font-weight: 500; z-index: 100;
+    }
+    .skip-link:focus { left: 16px; }
+
+    .shell-width {
+      width: 100%; max-width: 1600px; margin: 0 auto; padding: 0 clamp(20px, 3vw, 44px);
+    }
+
+    /* Top Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: var(--nav-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .topbar-row {
+      height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; letter-spacing: -0.02em; }
+    .brand-mark { width: 19px; height: 19px; border: 1.5px solid var(--fg); border-radius: 5px; display: inline-grid; place-items: center; }
+    .brand-mark::after { content: ""; width: 5.5px; height: 5.5px; border-radius: 1.5px; background: var(--accent); }
+    .top-nav { display: flex; align-items: center; gap: 20px; font-size: 13.5px; color: var(--fg-2); }
+    .top-nav a:hover { color: var(--fg); }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 9999px;
+      font-size: 13px; font-weight: 500; border: 1px solid transparent; cursor: pointer;
+      font-family: inherit; white-space: nowrap;
+    }
+    .pill-primary { background: var(--fg); color: var(--bg); }
+    .pill-primary:hover { opacity: 0.88; }
+    .pill-secondary { background: var(--bg-2); color: var(--fg); border-color: var(--line); }
+    .pill-secondary:hover { background: var(--bg-3); }
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: 9999px; border: 1px solid var(--line);
+      background: var(--bg-2); color: var(--fg-2); cursor: pointer; font-size: 13px;
+      display: inline-grid; place-items: center;
+    }
+
+    /* Section tab bar (mirrors past.dev docs tabs) */
+    .subtabs {
+      border-top: 1px solid var(--line-soft);
+      display: flex; align-items: center; gap: 24px; height: 42px; font-size: 13.5px;
+    }
+    .subtab {
+      height: 100%; display: inline-flex; align-items: center; color: var(--fg-3);
+      border-bottom: 2px solid transparent; cursor: pointer; background: none; border-top: 0; border-left: 0; border-right: 0;
+      padding: 0; font-family: inherit; font-size: 13.5px;
+    }
+    .subtab:hover { color: var(--fg); }
+    .subtab[aria-selected="true"] { color: var(--fg); font-weight: 500; border-bottom-color: var(--fg); }
+
+    /* Docs layout */
+    .docs-layout {
+      display: grid; grid-template-columns: 260px minmax(0, 1fr);
+      gap: clamp(28px, 4vw, 64px);
+      padding-top: 28px; padding-bottom: 72px;
+      align-items: start;
+    }
+
+    /* Left sidebar */
+    .sidebar { position: sticky; top: 126px; display: grid; gap: 14px; }
+    .search-wrap { position: relative; }
+    .search-input {
+      width: 100%; padding: 8px 54px 8px 12px; font-size: 13px; font-family: inherit;
+      background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    }
+    .search-kbd {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-3);
+      border: 1px solid var(--line); background: var(--bg-2); border-radius: 4px; padding: 1px 5px;
+      pointer-events: none;
+    }
+    .side-nav { display: grid; gap: 2px; max-height: calc(100vh - 200px); overflow-y: auto; }
+    .side-group {
+      font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--fg-3); padding: 12px 10px 4px;
+    }
+    .side-link {
+      display: block; padding: 6px 10px; border-radius: 6px; font-size: 13.5px;
+      color: var(--fg-2); border: 0; background: none; text-align: left; cursor: pointer;
+      font-family: inherit; width: 100%;
+    }
+    .side-link:hover { color: var(--fg); background: var(--bg-2); }
+    .side-link[aria-current="page"] { color: var(--fg); background: var(--bg-3); font-weight: 500; }
+
+    /* Article content */
+    .article { max-width: 920px; width: 100%; min-width: 0; }
+    .article-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .crumb { font-size: 12.5px; color: var(--fg-3); margin-bottom: 6px; }
+    .article h1 {
+      margin: 0; font-size: clamp(2rem, 3vw, 2.5rem); font-weight: 500;
+      letter-spacing: -0.03em; line-height: 1.12;
+    }
+    .lead { margin: 12px 0 28px; font-size: 16.5px; color: var(--fg-2); max-width: 68ch; }
+    .article h2 {
+      margin: 34px 0 12px; font-size: 20px; font-weight: 500; letter-spacing: -0.02em;
+      padding-top: 10px; border-top: 1px solid var(--line-soft);
+    }
+    .article h3 { margin: 22px 0 8px; font-size: 15.5px; font-weight: 600; }
+    .article p { margin: 0 0 14px; font-size: 15px; color: var(--fg-2); max-width: 72ch; }
+    .article p strong { color: var(--fg); font-weight: 500; }
+    .article ul { margin: 0 0 18px; padding-left: 20px; color: var(--fg-2); font-size: 14.5px; display: grid; gap: 8px; }
+    .article a.inline { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+    .article a.inline:hover { text-decoration-color: var(--fg); }
+    code.inline {
+      font-size: 12.8px; background: var(--bg-2); border: 1px solid var(--line-soft);
+      border-radius: 5px; padding: 1px 6px; color: var(--fg);
+    }
+    pre.code-block {
+      margin: 12px 0 20px; background: var(--bg-2); border: 1px solid var(--line);
+      border-radius: 8px; padding: 16px; font-size: 12.5px; line-height: 1.6;
+      overflow-x: auto; color: var(--fg);
+    }
+
+    /* Endpoint cards (live OpenAPI replacement for Swagger) */
+    .endpoint {
+      border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px;
+      background: var(--bg); overflow: hidden;
+    }
+    .endpoint summary {
+      list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+      cursor: pointer; font-size: 13.5px;
+    }
+    .endpoint summary::-webkit-details-marker { display: none; }
+    .endpoint summary:hover { background: var(--bg-2); }
+    .verb {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600; min-width: 56px;
+      text-align: center; padding: 3px 8px; border-radius: 5px; text-transform: uppercase;
+    }
+    .verb-get { color: var(--verb-get); background: var(--verb-get-bg); }
+    .verb-post { color: var(--verb-post); background: var(--verb-post-bg); }
+    .verb-put { color: var(--verb-put); background: var(--verb-put-bg); }
+    .verb-delete { color: var(--verb-delete); background: var(--verb-delete-bg); }
+    .ep-path { font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--fg); }
+    .ep-sum { color: var(--fg-3); font-size: 13px; margin-left: auto; text-align: right; }
+    .ep-body {
+      border-top: 1px solid var(--line-soft); background: var(--bg-2); padding: 16px;
+      display: grid; gap: 12px; font-size: 13.5px;
+    }
+    .ep-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .ep-table th, .ep-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-soft); }
+    .ep-table th { color: var(--fg-3); font-weight: 500; }
+    .try-row { display: grid; gap: 8px; margin-top: 4px; }
+    .try-input, .try-textarea {
+      width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+      border-radius: 6px; padding: 8px 10px; font-family: var(--font-mono); font-size: 12px;
+    }
+    .try-textarea { min-height: 110px; resize: vertical; }
+    .try-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .try-resp {
+      margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+      padding: 12px; font-family: var(--font-mono); font-size: 12px; max-height: 260px; overflow: auto;
+    }
+    .status-ok { color: var(--ok); font-weight: 600; font-family: var(--font-mono); font-size: 12px; }
+    .status-bad { color: var(--bad); font-weight: 600; font-family: var(--font-mono); font-size: 12px; }
+
+    /* Callout box */
+    .callout {
+      border: 1px solid var(--line); background: var(--bg-2); border-radius: 10px;
+      padding: 18px 20px; margin: 24px 0;
+    }
+    .callout h3 { margin: 0 0 6px; font-size: 14.5px; }
+    .callout p { margin: 0 0 12px; font-size: 13.8px; color: var(--fg-2); }
+
+    /* Prev / Next */
+    .pager {
+      display: flex; justify-content: space-between; gap: 12px; margin-top: 44px;
+      padding-top: 22px; border-top: 1px solid var(--line-soft);
+    }
+    .pager button {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+      padding: 10px 14px; cursor: pointer; text-align: left; font-family: inherit;
+    }
+    .pager button:hover { background: var(--bg-2); }
+    .pager span { display: block; font-size: 11px; color: var(--fg-3); }
+    .pager strong { display: block; font-size: 13.5px; color: var(--fg); font-weight: 500; }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+    @media (max-width: 900px) {
+      .docs-layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .top-nav { display: none; }
+      .ep-sum { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#docMain">Skip to content</a>
+  <div class="sr-only" aria-live="polite" id="liveAnnouncer"></div>
+
+  <header class="topbar">
+    <div class="shell-width">
+      <div class="topbar-row">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>Sentinel</span>
+        </a>
+        <nav class="top-nav" aria-label="Primary">
+          <a href="/">Overview</a>
+          <a href="/docs">Docs</a>
+          <a href="/openapi.json">OpenAPI JSON</a>
+          <a href="/SKILL.md">SKILL.md</a>
+          <a href="/llms.txt">llms.txt</a>
+        </nav>
+        <div class="top-actions">
+          <a class="pill pill-secondary" href="/ui">Open dashboard</a>
+          <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle color theme">◐</button>
+        </div>
+      </div>
+      <div class="subtabs" role="tablist" aria-label="Documentation sections">
+        <button class="subtab" role="tab" aria-selected="true" data-section="api">PR Gate API</button>
+        <button class="subtab" role="tab" aria-selected="false" data-section="mcp">MCP Server</button>
+        <button class="subtab" role="tab" aria-selected="false" data-section="cli">CLI &amp; Agents</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell-width docs-layout">
+    <aside class="sidebar">
+      <div class="search-wrap">
+        <input id="searchInput" class="search-input" type="search" placeholder="Search docs &amp; routes" aria-label="Search documentation" />
+        <span class="search-kbd">Ctrl K</span>
+      </div>
+      <nav class="side-nav" id="sideNav" aria-label="Documentation pages"></nav>
+    </aside>
+
+    <main class="article" id="docMain"></main>
+  </div>
+
+  <script>
+    // Theme persistence
+    const savedTheme = localStorage.getItem('sentinel-theme');
+    if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('sentinel-theme', next);
+    });
+
+    const announce = (msg) => {
+      const el = document.getElementById('liveAnnouncer');
+      el.textContent = '';
+      setTimeout(() => { el.textContent = msg; }, 10);
+    };
+
+    const API_PAGES = [
+      { id: 'overview', group: 'Start', title: 'Overview', label: 'What the PR Gate API does' },
+      { id: 'quickstart', group: 'Start', title: 'Quickstart', label: 'Run your first check in 2 minutes' },
+      { id: 'authentication', group: 'Start', title: 'Authentication', label: 'API keys & RBAC scopes' },
+      { id: 'concepts', group: 'Core', title: 'Concepts', label: 'Five nouns behind every call' },
+      { id: 'invariants', group: 'Core', title: 'Invariants', label: 'Seven deterministic rule types' },
+      { id: 'webhooks', group: 'Core', title: 'Webhooks', label: 'GitHub PR & push ingestion' },
+      { id: 'waivers', group: 'Governance', title: 'Waivers & org floors', label: 'Expiring overrides & baselines' },
+      { id: 'reference', group: 'Reference', title: 'API reference', label: 'Every live endpoint from OpenAPI' },
+    ];
+
+    const MCP_PAGES = [
+      { id: 'mcp-overview', group: 'MCP Server', title: 'Overview', label: 'Connect coding agents via MCP' },
+      { id: 'mcp-tools', group: 'MCP Server', title: 'Tools', label: 'Four tools exposed over stdio' },
+    ];
+
+    const CLI_PAGES = [
+      { id: 'cli-overview', group: 'CLI & Agents', title: 'CLI quickstart', label: 'Run pre-flight checks locally' },
+      { id: 'agent-skill', group: 'CLI & Agents', title: 'SKILL.md & llms.txt', label: 'Machine-readable onboarding' },
+    ];
+
+    const SECTION_PAGES = { api: API_PAGES, mcp: MCP_PAGES, cli: CLI_PAGES };
+    let currentSection = 'api';
+    let currentPage = 'overview';
+    let openApiSpec = null;
+
+    function pageBody(id) {
+      const origin = location.origin;
+      switch (id) {
+        case 'overview':
+          return `
+            <p class="lead">Check every pull request against approved repository rules before it reaches a human reviewer—and hand coding agents clear fix hints when something fails.</p>
+            <p>You send <strong>Sentinel</strong> a pull request (changed files, diff, base commit, and optional actor metadata). Sentinel checks whether a compatible repository profile exists, runs your approved deterministic invariants, calculates a risk tier, and returns a repeatable pass, escalate, or block decision.</p>
+            <p>If an LLM is configured, it can draft candidate rules for you to review and post advisory PR comments. It <strong>never</strong> makes a blocking decision on its own. That keeps your merge gate predictable even when agents are opening dozens of PRs a day.</p>
+            <p>Five nouns organize every call: a <strong>repository</strong> (your isolation boundary), a <strong>profile</strong> (AST imports, manifests, tests, routes, and CODEOWNERS), an <strong>invariant</strong> (one deterministic rule), a <strong>review</strong> (one versioned decision), and a <strong>waiver</strong> (an expiring exception approved by a human). See <button class="side-link" style="display:inline;width:auto;padding:0;text-decoration:underline" onclick="goPage('concepts')">Concepts</button> for each definition.</p>
+            <p>All routes speak JSON. Browse the interactive <button class="side-link" style="display:inline;width:auto;padding:0;text-decoration:underline" onclick="goPage('reference')">API reference</button> below—it renders live from <a class="inline" href="/openapi.json">/openapi.json</a> so it never drifts from the server.</p>
+            <ul>
+              <li><code class="inline">POST /reviews/pull-requests</code> evaluates a PR or runs a <code class="inline">dry_run: true</code> pre-flight check.</li>
+              <li><code class="inline">POST /webhooks/github</code> verifies GitHub HMAC signatures, auto-profiles default branch pushes, and gates PRs.</li>
+              <li><code class="inline">POST /policies/repositories/{repo_id}/drafts/{id}/backtest</code> simulates a draft rule against past PRs before you turn it on.</li>
+              <li><code class="inline">POST /policies/repositories/{repo_id}/drafts/{id}/approve</code> activates a versioned policy (<code class="inline">admin</code> scope).</li>
+              <li><code class="inline">POST /reviews/overrides</code> issues a time-bound waiver tied to one PR SHA and rule ID.</li>
+              <li><code class="inline">GET /reviews/telemetry</code> compares pass rates and retries across humans and coding agents.</li>
+            </ul>
+            <div class="callout">
+              <h3>Explore live data right now</h3>
+              <p>Inspect the seeded repository profile, backtest the pending draft rule, and review human vs. agent telemetry in the dashboard.</p>
+              <a class="pill pill-primary" href="/ui">Open dashboard</a>
+            </div>
+          `;
+        case 'quickstart':
+          return `
+            <p class="lead">Onboard a repo, approve one rule, and run your first pre-flight check in under two minutes.</p>
+            <h2>1. Check server health</h2>
+            <pre class="code-block">curl ${origin}/healthz</pre>
+            <h2>2. Activate a deterministic rule</h2>
+            <pre class="code-block">curl -X POST ${origin}/policies/repositories/acme/payments-api/invariant-sets \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "invariants": [{
+      "invariant_id": "no-secrets",
+      "invariant_type": "path_blocklist",
+      "summary": "Never commit keys or env files",
+      "paths": ["*.pem", ".env"],
+      "severity": "block"
+    }]
+  }'</pre>
+            <h2>3. Run a pre-flight check (dry run)</h2>
+            <pre class="code-block">curl -X POST ${origin}/reviews/pull-requests \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "repo_id": "acme/payments-api",
+    "pr_number": 42,
+    "head_sha": "abc123",
+    "base_sha": "a1b2c3d",
+    "changed_files": ["server.pem"],
+    "branch_name": "claude/rotate-key",
+    "dry_run": true
+  }'</pre>
+            <p>You get back <code class="inline">blocking: true</code>, <code class="inline">risk.tier: "critical"</code>, detected agent provenance, and exact <code class="inline">remediation[].deterministic_fix_hint</code> instructions.</p>
+          `;
+        case 'authentication':
+          return `
+            <p class="lead">RBAC keeps agents strictly in check-only mode so they can never approve their own rules or waivers.</p>
+            <p>Authentication turns on automatically whenever <code class="inline">SENTINEL_AUTH_REQUIRED=true</code> or any API key env var is set. Pass tokens via <code class="inline">Authorization: Bearer &lt;key&gt;</code> or <code class="inline">X-API-Key</code>.</p>
+            <ul>
+              <li><strong>read</strong> (<code class="inline">SENTINEL_READ_API_KEYS</code>): profiles, active policies, drafts, history, and telemetry.</li>
+              <li><strong>review</strong> (<code class="inline">SENTINEL_REVIEW_API_KEYS</code>): <code class="inline">POST /reviews/pull-requests</code> and pre-flight dry runs. Give this scope to coding agents.</li>
+              <li><strong>admin</strong> (<code class="inline">SENTINEL_ADMIN_API_KEYS</code>): onboarding, rule approvals, YAML import, org baselines, and waivers. Keep this scope strictly with humans.</li>
+            </ul>
+            <p>If an unauthenticated caller hits a protected write route, Sentinel returns <code class="inline">401 Unauthorized</code>. If a <code class="inline">review</code> key tries to approve a policy, Sentinel returns <code class="inline">403 Forbidden</code>.</p>
+          `;
+        case 'concepts':
+          return `
+            <p class="lead">Every endpoint revolves around five clear objects stored in your database.</p>
+            <ul>
+              <li><strong>Repository:</strong> identified by <code class="inline">org/repo</code>. Holds its remote URL, default branch, and org policy inheritance.</li>
+              <li><strong>Profile:</strong> an asynchronous snapshot of the repo's AST import graph, manifests, migration dirs, routes, CODEOWNERS, and test-to-source mapping.</li>
+              <li><strong>Invariant:</strong> one deterministic rule with a severity (<code class="inline">block</code>, <code class="inline">escalate</code>, or <code class="inline">warn</code>) and a plain fix hint.</li>
+              <li><strong>Review:</strong> an idempotent audit record keyed on repo, PR, head SHA, base SHA, and active policy version.</li>
+              <li><strong>Waiver (Override):</strong> an expiring, justified exception scoped to one PR SHA and rule ID.</li>
+            </ul>
+          `;
+        case 'invariants':
+          return `
+            <p class="lead">Seven deterministic rule types cover real engineering risk—well beyond flat folder allowlists.</p>
+            <ul>
+              <li><code class="inline">path_blocklist</code> — block edits to protected globs (keys, secrets, prod configs).</li>
+              <li><code class="inline">path_allowlist</code> — confine bots strictly to approved directories.</li>
+              <li><code class="inline">co_change_required</code> — require companion updates (uses the profiled test map automatically when <code class="inline">require_changed</code> is omitted).</li>
+              <li><code class="inline">import_boundary</code> — forbid cross-layer imports using AST analysis.</li>
+              <li><code class="inline">diff_budget</code> — cap <code class="inline">max_files</code> and <code class="inline">max_changed_lines</code> per PR.</li>
+              <li><code class="inline">forbidden_pattern</code> — match regexes against added diff lines with exact <code class="inline">file:line</code> citations.</li>
+              <li><code class="inline">schema_migration_guard</code> — detect destructive <code class="inline">DROP TABLE</code>/<code class="inline">DROP COLUMN</code> operations and missing <code class="inline">downgrade()</code> paths.</li>
+            </ul>
+          `;
+        case 'webhooks':
+          return `
+            <p class="lead">Connect GitHub directly so pushes refresh profiles and PRs get checked automatically.</p>
+            <p>Point a GitHub webhook at <code class="inline">POST ${origin}/webhooks/github</code> and set <code class="inline">GITHUB_WEBHOOK_SECRET</code>. Sentinel verifies <code class="inline">X-Hub-Signature-256</code> with constant-time HMAC-SHA256 before parsing the event.</p>
+            <ul>
+              <li><strong>push (default branch):</strong> automatically enqueues an asynchronous profiling job for the new commit SHA.</li>
+              <li><strong>pull_request:</strong> fetches changed files and diff via the GitHub API, runs deterministic checks, and publishes a Check Run (including inline annotations and remediation JSON).</li>
+            </ul>
+          `;
+        case 'waivers':
+          return `
+            <p class="lead">Real teams hit emergencies. Handle them explicitly without disabling the whole gate.</p>
+            <p><strong>Org baselines</strong> (<code class="inline">POST /policies/organizations/{org_id}/baseline</code>) define non-overridable <code class="inline">floor_invariants</code> plus overridable <code class="inline">default_invariants</code> merged deterministically into every repo under that org.</p>
+            <p><strong>Waivers</strong> (<code class="inline">POST /reviews/overrides</code>) temporarily exempt a single PR SHA from a single rule ID, require an approver and written reason, expire automatically, and feed back into Sentinel's advisory rule-drafting loop.</p>
+          `;
+        case 'reference':
+          return renderOpenApiSection();
+        case 'mcp-overview':
+          return `
+            <p class="lead">Give Claude Code, Cursor, Codex, or any MCP client direct access to your repo rules before it opens a PR.</p>
+            <p>Sentinel ships a zero-dependency JSON-RPC 2.0 stdio server at <code class="inline">mcp_server/server.py</code>. Add it to your client config with a <code class="inline">review</code>-scope key:</p>
+            <pre class="code-block">{
+  "mcpServers": {
+    "sentinel": {
+      "command": "python",
+      "args": ["-m", "mcp_server.server"],
+      "env": {
+        "SENTINEL_URL": "${origin}",
+        "SENTINEL_API_KEY": "&lt;review-scope-key&gt;"
+      }
+    }
+  }
+}</pre>
+          `;
+        case 'mcp-tools':
+          return `
+            <p class="lead">Four focused tools keep context tight and fast.</p>
+            <ul>
+              <li><code class="inline">query_invariants(repo_id)</code> — fetch active deterministic rules + org baseline floors before editing code.</li>
+              <li><code class="inline">explain_repo_profile(repo_id)</code> — inspect AST import graph, manifests, sensitive paths, and test map.</li>
+              <li><code class="inline">dry_run_pr_check(repo_id, base_sha, changed_files, diff_text?, agent_name?)</code> — validate changes pre-PR and receive structured remediation hints.</li>
+              <li><code class="inline">get_telemetry(repo_id?)</code> — inspect human vs. agent pass, retry, and risk stats.</li>
+            </ul>
+          `;
+        case 'cli-overview':
+          return `
+            <p class="lead">Validate your local git diff in one command before pushing.</p>
+            <pre class="code-block">python -m cli.sentinel_cli check --repo acme/payments-api --base origin/main --agent-name claude
+python -m cli.sentinel_cli invariants --repo acme/payments-api
+python -m cli.sentinel_cli profile --repo acme/payments-api
+python -m cli.sentinel_cli telemetry --repo acme/payments-api</pre>
+            <p>Exit code is <code class="inline">0</code> when passing and <code class="inline">1</code> when blocking, making it easy to wire into pre-push hooks or agent tool loops.</p>
+          `;
+        case 'agent-skill':
+          return `
+            <p class="lead">Two machine-readable endpoints let coding agents self-onboard without guessing.</p>
+            <ul>
+              <li><a class="inline" href="/llms.txt"><code class="inline">GET /llms.txt</code></a> — concise index of Sentinel routes, MCP tools, and docs.</li>
+              <li><a class="inline" href="/SKILL.md"><code class="inline">GET /SKILL.md</code></a> — step-by-step instructions an agent can follow directly to configure pre-flight checks.</li>
+              <li><a class="inline" href="/openapi.json"><code class="inline">GET /openapi.json</code></a> — full machine-readable OpenAPI 3.1 contract.</li>
+            </ul>
+          `;
+        default:
+          return '';
+      }
+    }
+
+    function sampleFromSchema(schema, spec) {
+      if (!schema) return null;
+      if (schema.$ref) {
+        const name = schema.$ref.split('/').pop();
+        return sampleFromSchema(spec?.components?.schemas?.[name], spec);
+      }
+      if (schema.example !== undefined) return schema.example;
+      if (schema.default !== undefined) return schema.default;
+      if (schema.type === 'object' || schema.properties) {
+        const obj = {};
+        for (const [k, v] of Object.entries(schema.properties || {})) {
+          obj[k] = sampleFromSchema(v, spec);
+        }
+        return obj;
+      }
+      if (schema.type === 'array') return [];
+      if (schema.type === 'integer' || schema.type === 'number') return 0;
+      if (schema.type === 'boolean') return false;
+      return schema.type === 'string' ? '' : null;
+    }
+
+    function renderOpenApiSection() {
+      if (!openApiSpec) {
+        return `<p class="lead">Loading live OpenAPI schema from <code class="inline">/openapi.json</code>…</p>`;
+      }
+      const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const blocks = [];
+      let count = 0;
+      for (const [path, methods] of Object.entries(openApiSpec.paths || {})) {
+        for (const [method, op] of Object.entries(methods)) {
+          if (!['get', 'post', 'put', 'delete', 'patch'].includes(method)) continue;
+          const summary = op.summary || '';
+          if (query && !(`${method} ${path} ${summary}`.toLowerCase().includes(query))) continue;
+          count++;
+          const params = op.parameters || [];
+          const hasBody = ['post', 'put', 'patch'].includes(method);
+          const bodySchema = op.requestBody?.content?.['application/json']?.schema;
+          const sample = hasBody && bodySchema ? JSON.stringify(sampleFromSchema(bodySchema, openApiSpec), null, 2) : '';
+          const epId = `ep_${count}`;
+          const paramRows = params.length
+            ? `<table class="ep-table"><thead><tr><th>Parameter</th><th>In</th><th>Required</th><th>Type</th></tr></thead><tbody>${params.map(p => `<tr><td class="mono">${p.name}</td><td>${p.in}</td><td>${p.required ? 'yes' : 'no'}</td><td class="mono">${p.schema?.type || 'string'}</td></tr>`).join('')}</tbody></table>`
+            : '';
+          blocks.push(`
+            <details class="endpoint">
+              <summary>
+                <span class="verb verb-${method}">${method}</span>
+                <span class="ep-path">${path}</span>
+                <span class="ep-sum">${summary}</span>
+              </summary>
+              <div class="ep-body">
+                ${op.description ? `<p style="margin:0;color:var(--fg-2)">${op.description}</p>` : ''}
+                ${paramRows}
+                <div class="try-row">
+                  <label class="mono" style="font-size:11.5px;color:var(--fg-3)">Try live request</label>
+                  <input class="try-input" id="${epId}_path" value="${path}" aria-label="Request path" />
+                  ${hasBody ? `<textarea class="try-textarea" id="${epId}_body" aria-label="JSON body">${sample}</textarea>` : ''}
+                  <div class="try-actions">
+                    <button type="button" class="pill pill-primary" onclick="runRequest('${method.toUpperCase()}','${epId}',${hasBody})">Send request</button>
+                    <input class="try-input" id="${epId}_key" type="password" placeholder="Optional API key" style="max-width:220px" />
+                    <span id="${epId}_status"></span>
+                  </div>
+                  <pre class="try-resp" id="${epId}_resp" hidden></pre>
+                </div>
+              </div>
+            </details>
+          `);
+        }
+      }
+      return `
+        <p class="lead">Live documentation generated from <a class="inline" href="/openapi.json">/openapi.json</a> (${count} endpoints shown). Expand any route to inspect parameters or send a live request.</p>
+        ${blocks.length ? blocks.join('') : '<p>No endpoints match your search.</p>'}
+      `;
+    }
+
+    async function runRequest(method, epId, hasBody) {
+      const path = document.getElementById(`${epId}_path`).value.trim();
+      const key = document.getElementById(`${epId}_key`).value.trim();
+      const statusEl = document.getElementById(`${epId}_status`);
+      const respEl = document.getElementById(`${epId}_resp`);
+      const headers = { 'Content-Type': 'application/json' };
+      if (key) headers['Authorization'] = `Bearer ${key}`;
+      const opts = { method, headers };
+      if (hasBody) opts.body = document.getElementById(`${epId}_body`).value;
+      statusEl.textContent = 'Sending…';
+      statusEl.className = 'mono';
+      try {
+        const res = await fetch(path, opts);
+        const text = await res.text();
+        statusEl.textContent = `${res.status} ${res.statusText}`;
+        statusEl.className = res.ok ? 'status-ok' : 'status-bad';
+        let formatted = text;
+        try { formatted = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+        respEl.hidden = false;
+        respEl.textContent = formatted;
+      } catch (err) {
+        statusEl.textContent = 'Network error';
+        statusEl.className = 'status-bad';
+        respEl.hidden = false;
+        respEl.textContent = String(err);
+      }
+    }
+
+    function renderSidebar() {
+      const pages = SECTION_PAGES[currentSection];
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      let lastGroup = '';
+      const html = [];
+      for (const p of pages) {
+        if (q && p.id !== 'reference' && !`${p.title} ${p.label}`.toLowerCase().includes(q)) continue;
+        if (p.group !== lastGroup) {
+          html.push(`<div class="side-group">${p.group}</div>`);
+          lastGroup = p.group;
+        }
+        html.push(`<button class="side-link" type="button" aria-current="${p.id === currentPage ? 'page' : 'false'}" onclick="goPage('${p.id}')">${p.title}</button>`);
+      }
+      document.getElementById('sideNav').innerHTML = html.join('');
+    }
+
+    function renderPage() {
+      const pages = SECTION_PAGES[currentSection];
+      const idx = pages.findIndex((p) => p.id === currentPage);
+      const page = pages[idx] || pages[0];
+      currentPage = page.id;
+      const sectionLabel = currentSection === 'api' ? 'PR Gate API' : currentSection === 'mcp' ? 'MCP Server' : 'CLI & Agents';
+      const prev = idx > 0 ? pages[idx - 1] : null;
+      const next = idx < pages.length - 1 ? pages[idx + 1] : null;
+      document.getElementById('docMain').innerHTML = `
+        <div class="article-head">
+          <div>
+            <div class="crumb">${sectionLabel}</div>
+            <h1>${page.label}</h1>
+          </div>
+          <button class="pill pill-secondary" type="button" id="copyPageBtn">Copy page</button>
+        </div>
+        ${pageBody(page.id)}
+        <nav class="pager" aria-label="Previous and next page">
+          ${prev ? `<button type="button" onclick="goPage('${prev.id}')"><span>Previous</span><strong>← ${prev.title}</strong></button>` : '<span></span>'}
+          ${next ? `<button type="button" style="text-align:right" onclick="goPage('${next.id}')"><span>Next</span><strong>${next.title} →</strong></button>` : '<span></span>'}
+        </nav>
+      `;
+      document.getElementById('copyPageBtn').addEventListener('click', async (e) => {
+        const text = document.getElementById('docMain').innerText.trim();
+        await navigator.clipboard.writeText(text);
+        e.target.textContent = 'Copied';
+        announce('Page text copied');
+        setTimeout(() => { e.target.textContent = 'Copy page'; }, 1400);
+      });
+      renderSidebar();
+    }
+
+    function goPage(id) {
+      currentPage = id;
+      location.hash = id;
+      renderPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.querySelectorAll('.subtab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.subtab').forEach((t) => t.setAttribute('aria-selected', 'false'));
+        tab.setAttribute('aria-selected', 'true');
+        currentSection = tab.dataset.section;
+        currentPage = SECTION_PAGES[currentSection][0].id;
+        location.hash = currentPage;
+        renderPage();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', () => {
+      if (currentPage === 'reference') renderPage();
+      else renderSidebar();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('searchInput').focus();
+      }
+    });
+
+    (async function init() {
+      const hash = location.hash.replace('#', '');
+      for (const [sec, pages] of Object.entries(SECTION_PAGES)) {
+        if (pages.some((p) => p.id === hash)) {
+          currentSection = sec;
+          currentPage = hash;
+          document.querySelectorAll('.subtab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.section === sec)));
+        }
+      }
+      renderPage();
+      try {
+        const res = await fetch('/openapi.json');
+        openApiSpec = await res.json();
+        if (currentPage === 'reference') renderPage();
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

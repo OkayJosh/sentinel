@@ -1,0 +1,42 @@
+version: 1
+llm_review:
+  enabled: false
+invariants:
+  - id: no-secrets
+    type: path_blocklist
+    summary: Never commit env files or private keys
+    severity: block
+    paths:
+      - ".env"
+      - "*.pem"
+      - "*.key"
+    fix_hint: Remove secret/key files and rotate credentials if exposed.
+  - id: domain-isolation
+    type: import_boundary
+    summary: Keep app/domain independent of app/infrastructure
+    severity: block
+    paths:
+      - "app/domain/*.py"
+      - "app/domain/**/*.py"
+    config:
+      forbid_imports:
+        - "app.infrastructure"
+        - "fastapi"
+    fix_hint: Inject repository or adapter interfaces instead of importing infrastructure inside app/domain.
+  - id: migration-safety
+    type: schema_migration_guard
+    summary: Alembic migrations must avoid destructive drops and include downgrade()
+    severity: escalate
+    config:
+      migration_dirs:
+        - "alembic/versions"
+      require_downgrade: true
+      always_escalate: false
+    fix_hint: Use expand/contract migrations and always define downgrade().
+  - id: diff-budget-warn
+    type: diff_budget
+    summary: Prefer focused PRs under 25 files
+    severity: warn
+    config:
+      max_files: 25
+    fix_hint: Split large changes into smaller, focused PRs.

@@ -20,17 +20,7 @@ class RepositoryProfileRepository:
                 .order_by(RepositoryProfileModel.generated_at.desc())
             )
             row = session.execute(stmt).scalars().first()
-            if row is None:
-                return None
-            return RepositoryProfile(
-                repo_id=row.repo_id,
-                profile_version=row.profile_version,
-                base_sha=row.base_sha,
-                generated_at=row.generated_at,
-                status=ProfileStatus(row.status),
-                facts=json.loads(row.facts_json) if row.facts_json else {},
-                facts_hash=row.facts_hash,
-            )
+            return self._to_domain(row) if row is not None else None
 
     def get_latest(self, repo_id: str) -> RepositoryProfile | None:
         with SessionLocal() as session:
@@ -41,17 +31,18 @@ class RepositoryProfileRepository:
                 .order_by(RepositoryProfileModel.generated_at.desc())
             )
             row = session.execute(stmt).scalars().first()
-            if row is None:
-                return None
-            return RepositoryProfile(
-                repo_id=row.repo_id,
-                profile_version=row.profile_version,
-                base_sha=row.base_sha,
-                generated_at=row.generated_at,
-                status=ProfileStatus(row.status),
-                facts=json.loads(row.facts_json) if row.facts_json else {},
-                facts_hash=row.facts_hash,
+            return self._to_domain(row) if row is not None else None
+
+    def list_recent(self, repo_id: str, limit: int = 10) -> list[RepositoryProfile]:
+        with SessionLocal() as session:
+            stmt = (
+                select(RepositoryProfileModel)
+                .where(RepositoryProfileModel.repo_id == repo_id)
+                .where(RepositoryProfileModel.status == "Published")
+                .order_by(RepositoryProfileModel.generated_at.desc())
+                .limit(limit)
             )
+            return [self._to_domain(row) for row in session.execute(stmt).scalars().all()]
 
     def save(self, profile: RepositoryProfile) -> None:
         with SessionLocal() as session:
@@ -66,3 +57,15 @@ class RepositoryProfileRepository:
             )
             session.add(model)
             session.commit()
+
+    @staticmethod
+    def _to_domain(row: RepositoryProfileModel) -> RepositoryProfile:
+        return RepositoryProfile(
+            repo_id=row.repo_id,
+            profile_version=row.profile_version,
+            base_sha=row.base_sha,
+            generated_at=row.generated_at,
+            status=ProfileStatus(row.status),
+            facts=json.loads(row.facts_json) if row.facts_json else {},
+            facts_hash=row.facts_hash,
+        )

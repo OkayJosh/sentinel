@@ -4,11 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
-import json
-
 from app.config import settings
 from app.domain.models import Invariant
-from app.infrastructure.google_llm import GoogleWorkspaceLLMClient
+from app.infrastructure.google_llm import GoogleWorkspaceLLMClient, extract_json_object
 
 
 @dataclass(frozen=True)
@@ -17,6 +15,32 @@ class InvariantDraftProposal:
     summary: str
     confidence: str
     used_llm: bool
+    error: str | None = None
+
+
+_DRAFT_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "summary": {"type": "STRING"},
+        "confidence": {"type": "STRING"},
+        "invariants": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "id": {"type": "STRING"},
+                    "type": {"type": "STRING"},
+                    "summary": {"type": "STRING"},
+                    "severity": {"type": "STRING"},
+                    "paths": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    "fix_hint": {"type": "STRING"},
+                },
+                "required": ["id", "type", "summary", "paths"],
+            },
+        },
+    },
+    "required": ["invariants"],
+}
 
 
 class LLMInvariantService:
@@ -25,6 +49,7 @@ class LLMInvariantService:
         profile_facts: dict[str, Any],
         repo_id: str | None = None,
         repo_root: Path | None = None,
+        feedback_items: Sequence[dict[str, Any]] | None = None,
     ) -> InvariantDraftProposal:
         if not settings.google_ai_workspace_api_key:
             return InvariantDraftProposal(
@@ -35,23 +60,43 @@ class LLMInvariantService:
             )
 
         repo_context = self._collect_repo_context(repo_root) if repo_root else {}
-        prompt = self._build_prompt(profile_facts, repo_id=repo_id, repo_context=repo_context)
+        prompt = self._build_prompt(
+            profile_facts,
+            repo_id=repo_id,
+            repo_context=repo_context,
+            feedback_items=feedback_items or [],
+        )
         try:
-            response = GoogleWorkspaceLLMClient().generate(prompt)
-            invariants = self._parse_invariants(response.text)
-            summary = "LLM draft proposal generated from repository profile facts."
+            response = GoogleWorkspaceLLMClient().generate(
+                prompt,
+                response_mime_type="application/json",
+                response_schema=_DRAFT_SCHEMA,
+            )
+            payload = extract_json_object(response.text)
+            if payload is None:
+                return InvariantDraftProposal(
+                    invariants=[],
+                    summary="LLM returned invalid JSON; draft skipped.",
+                    confidence="none",
+                    used_llm=True,
+                    error="INVALID_JSON",
+                )
+            invariants = self._parse_invariants(payload)
+            summary = str(payload.get("summary") or "LLM draft proposal generated from repository profile facts.")
+            confidence = str(payload.get("confidence") or "low")
             return InvariantDraftProposal(
                 invariants=invariants,
                 summary=summary,
-                confidence="low",
+                confidence=confidence,
                 used_llm=True,
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             return InvariantDraftProposal(
                 invariants=[],
                 summary="LLM request failed. No draft invariants proposed.",
                 confidence="none",
                 used_llm=True,
+                error=str(exc),
             )
 
     def _build_prompt(
@@ -59,34 +104,48 @@ class LLMInvariantService:
         profile_facts: dict[str, Any],
         repo_id: str | None = None,
         repo_context: dict[str, Any] | None = None,
+        feedback_items: Sequence[dict[str, Any]] = (),
     ) -> str:
         repo_context = repo_context or {}
         repo_hint = f"Repository: {repo_id}\n" if repo_id else ""
+        feedback_section = (
+            f"Historical waivers/incidents/recurring failures (refine rules to avoid noise and catch regressions):\n{list(feedback_items)[:20]}\n"
+            if feedback_items
+            else ""
+        )
         return (
-            "Propose repository invariants based on these profile facts.\n"
-            "Return JSON with key 'invariants' as a list of objects with fields:\n"
-            "id, type, summary, paths.\n"
+            "Propose deterministic repository invariants for PR gating based on these profile facts.\n"
+            "Allowed types: path_blocklist, path_allowlist, co_change_required, import_boundary, diff_budget, forbidden_pattern, schema_migration_guard.\n"
+            "Allowed severities: block, warn, escalate.\n"
+            "Return strict JSON matching the schema with key 'invariants'.\n"
             f"{repo_hint}"
             f"Profile facts: {profile_facts}\n"
             f"Repository context: {repo_context}\n"
+            f"{feedback_section}"
         )
 
-    def _parse_invariants(self, text: str) -> list[Invariant]:
-        if not text:
+    def _parse_invariants(self, payload: dict[str, Any]) -> list[Invariant]:
+        items = payload.get("invariants", [])
+        if not isinstance(items, list):
             return []
-        try:
-            payload = json.loads(text)
-        except json.JSONDecodeError:
-            return []
-        items = payload.get("invariants", []) if isinstance(payload, dict) else []
-        invariants = []
+        invariants: list[Invariant] = []
         for item in items:
+            if not isinstance(item, dict):
+                continue
+            inv_id = str(item.get("id", "")).strip()
+            inv_type = str(item.get("type", "")).strip()
+            if not inv_id or not inv_type:
+                continue
             invariants.append(
                 Invariant(
-                    invariant_id=item.get("id", ""),
-                    invariant_type=item.get("type", ""),
-                    summary=item.get("summary", ""),
-                    paths=item.get("paths", []),
+                    invariant_id=inv_id,
+                    invariant_type=inv_type,
+                    summary=str(item.get("summary", "")),
+                    paths=list(item.get("paths") or []),
+                    severity=str(item.get("severity") or "block"),
+                    config=dict(item.get("config") or {}),
+                    fix_hint=item.get("fix_hint"),
+                    docs_url=item.get("docs_url"),
                 )
             )
         return invariants

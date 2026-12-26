@@ -20,15 +20,16 @@ class GitHubCommentPublisher:
         self._token = token or settings.github_token
         self._api_base = api_base or settings.github_api_base
 
-    def publish(self, payload: CommentRequest) -> dict[str, Any]:
-        if not self._token:
+    def publish(self, payload: CommentRequest, *, token_override: str | None = None) -> dict[str, Any]:
+        token = token_override or self._token
+        if not token:
             raise RuntimeError("GitHub token is not configured")
 
         url = f"{self._api_base}/repos/{payload.repo_full_name}/issues/{payload.pr_number}/comments"
         data = json.dumps({"body": payload.body}).encode("utf-8")
         req = request.Request(url, data=data, method="POST")
         req.add_header("Accept", "application/vnd.github+json")
-        req.add_header("Authorization", f"Bearer {self._token}")
+        req.add_header("Authorization", f"Bearer {token}")
         req.add_header("X-GitHub-Api-Version", "2022-11-28")
         req.add_header("Content-Type", "application/json")
 

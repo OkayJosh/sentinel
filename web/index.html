@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Sentinel — Live Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff; --bg-2: #fafafa; --bg-3: #f3f3f4; --fg: #171717; --fg-2: #525252; --fg-3: #737373;
+      --line: #e5e5e5; --line-soft: #efefef; --accent: #c2410c;
+      --ok: #15803d; --ok-soft: rgba(21,128,61,0.09);
+      --warn: #b45309; --warn-soft: rgba(180,83,9,0.09);
+      --bad: #b91c1c; --bad-soft: rgba(185,28,28,0.09);
+      --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+    [data-theme="dark"] {
+      --bg: #0a0a0a; --bg-2: #111111; --bg-3: #1a1a1c; --fg: #ededed; --fg-2: #a8a8a8; --fg-3: #858585;
+      --line: #262626; --line-soft: #1b1b1b; --accent: #fb923c;
+      --ok: #5fcf94; --ok-soft: rgba(95,207,148,0.12);
+      --warn: #e6a94f; --warn-soft: rgba(230,169,79,0.12);
+      --bad: #f87171; --bad-soft: rgba(248,113,113,0.12);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--fg); line-height: 1.5; }
+    a { color: inherit; text-decoration: none; }
+    .mono, pre, code { font-family: var(--font-mono); }
+    .num { font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    header {
+      position: sticky; top: 0; z-index: 20; background: var(--bg);
+      padding: 14px clamp(20px, 3vw, 48px); border-bottom: 1px solid var(--line-soft);
+      display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; letter-spacing: -0.02em; }
+    .brand-mark { width: 18px; height: 18px; border: 1.5px solid var(--fg); border-radius: 4px; display: inline-grid; place-items: center; }
+    .brand-mark::after { content: ""; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    input, select, textarea, button {
+      background: var(--bg-2); color: var(--fg); border: 1px solid var(--line);
+      border-radius: 9999px; padding: 7px 13px; font-size: 13px; font-family: inherit;
+    }
+    select, textarea { border-radius: 8px; }
+    textarea { width: 100%; min-height: 84px; padding: 10px; font-family: var(--font-mono); font-size: 12px; }
+    button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); cursor: pointer; font-weight: 500; }
+    button.primary:hover { opacity: 0.88; }
+    button.secondary { cursor: pointer; }
+    button.secondary:hover { background: var(--bg-3); }
+    main { width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px clamp(20px, 3vw, 48px) 64px; display: grid; gap: 22px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .stat { font-size: 30px; font-weight: 500; letter-spacing: -0.025em; margin-top: 6px; }
+    .muted { color: var(--fg-3); font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+    th { color: var(--fg-3); font-weight: 500; font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; font-family: var(--font-mono); }
+    .ok { color: var(--ok); background: var(--ok-soft); }
+    .warn { color: var(--warn); background: var(--warn-soft); }
+    .bad { color: var(--bad); background: var(--bad-soft); }
+    pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; max-height: 280px; margin: 0; }
+    .toast { font-size: 12.5px; color: var(--ok); min-height: 18px; }
+    dialog {
+      background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px;
+      padding: 22px; width: min(560px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,0.22);
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.45); backdrop-filter: blur(2px); }
+    .form-grid { display: grid; gap: 10px; margin-top: 12px; }
+    .form-grid label { display: grid; gap: 4px; font-size: 12.5px; color: var(--fg-2); }
+    .form-grid input { border-radius: 8px; width: 100%; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;gap:14px">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Sentinel</span></a>
+      <span class="muted">/ Live Dashboard</span>
+    </div>
+    <div class="controls">
+      <input id="repoInput" placeholder="org/repo" aria-label="Repository ID" />
+      <input id="apiKeyInput" type="password" placeholder="API key (optional)" aria-label="API key" />
+      <button class="primary" onclick="loadAll()">Load repo</button>
+      <button class="secondary" onclick="openModal('onboardDialog')">+ Onboard repo</button>
+      <button class="secondary" onclick="openModal('waiverDialog')">+ Waiver</button>
+      <button class="secondary" onclick="openModal('draftDialog')">+ Draft rule</button>
+      <a class="muted" href="/docs" style="padding:0 4px">Docs</a>
+      <button class="secondary" id="themeBtn" type="button" aria-label="Toggle theme">◐</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <section class="grid num">
+      <div class="card"><div class="muted">Total reviews</div><div class="stat" id="stTotal">-</div></div>
+      <div class="card"><div class="muted">Unique PRs</div><div class="stat" id="stPrs">-</div></div>
+      <div class="card"><div class="muted">Avg retries / PR</div><div class="stat" id="stRetries">-</div></div>
+      <div class="card"><div class="muted">Queue depth</div><div class="stat" id="stQueue">-</div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h3>Recent PR reviews</h3>
+        <span class="muted" id="activeRepoLabel">All repositories</span>
+      </div>
+      <table>
+        <thead><tr><th>PR</th><th>Decision</th><th>Risk</th><th>Actor</th><th>Policy</th><th>Time</th></tr></thead>
+        <tbody id="reviewsBody"><tr><td colspan="6" class="muted">Click "Load repo" to fetch reviews.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h3>Invariant drafts (human approval required)</h3>
+        <div style="display:flex;gap:8px">
+          <button class="secondary" onclick="exportPolicyYaml()">Export YAML</button>
+          <button class="secondary" onclick="openModal('draftDialog')">New draft</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>Version</th><th>Status</th><th>Rules</th><th>Backtest</th><th>Actions</th></tr></thead>
+        <tbody id="draftsBody"><tr><td colspan="6" class="muted">Enter a repo ID and click "Load repo".</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="grid" style="grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));">
+      <div class="card"><div class="card-head"><h3>Latest profile facts</h3></div><pre id="profileJson">No repo loaded.</pre></div>
+      <div class="card"><div class="card-head"><h3>Human vs. agent telemetry</h3></div><pre id="telemetryJson">No data loaded.</pre></div>
+    </section>
+
+    <section class="card" id="yamlCard" hidden>
+      <div class="card-head">
+        <h3>Active Policy YAML</h3>
+        <button class="secondary" onclick="document.getElementById('yamlCard').hidden = true">Close</button>
+      </div>
+      <pre id="yamlOut"></pre>
+    </section>
+  </main>
+
+  <!-- Onboard Repository Dialog -->
+  <dialog id="onboardDialog" closedby="any">
+    <h3 style="margin:0">Onboard a repository</h3>
+    <div class="form-grid">
+      <label>Repo ID (org/repo)<input id="obRepo" placeholder="acme/payments-api" /></label>
+      <label>Git remote URL<input id="obUrl" placeholder="https://github.com/acme/payments-api.git" /></label>
+      <label>Base SHA / ref<input id="obSha" value="HEAD" /></label>
+      <label>Default branch<input id="obBranch" value="main" /></label>
+    </div>
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="primary" type="button" onclick="submitOnboard()">Onboard &amp; queue profile</button>
+    </div>
+  </dialog>
+
+  <!-- Create Waiver Dialog -->
+  <dialog id="waiverDialog" closedby="any">
+    <h3 style="margin:0">Grant temporary PR waiver</h3>
+    <div class="form-grid">
+      <label>Repo ID<input id="wvRepo" placeholder="acme/payments-api" /></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <label>PR #<input id="wvPr" type="number" placeholder="42" /></label>
+        <label>Expires (hours)<input id="wvHours" type="number" value="24" /></label>
+      </div>
+      <label>Head SHA<input id="wvSha" placeholder="sha42a" /></label>
+      <label>Rule ID<input id="wvRule" placeholder="org-no-secrets" /></label>
+      <label>Approver<input id="wvApprover" placeholder="joshua" /></label>
+      <label>Reason<input id="wvReason" placeholder="Emergency staging cert rotation" /></label>
+    </div>
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="primary" type="button" onclick="submitWaiver()">Create waiver</button>
+    </div>
+  </dialog>
+
+  <!-- Create Draft Rule Dialog -->
+  <dialog id="draftDialog" closedby="any">
+    <h3 style="margin:0">Create draft invariant rule</h3>
+    <div class="form-grid">
+      <label>Repo ID<input id="drRepo" placeholder="acme/payments-api" /></label>
+      <label>Profile version<input id="drProfile" placeholder="2026-12-26T17:55:00Z" /></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <label>Rule ID<input id="drId" placeholder="protect-auth" /></label>
+        <label>Severity
+          <select id="drSeverity">
+            <option value="block">block</option>
+            <option value="escalate">escalate</option>
+            <option value="warn">warn</option>
+          </select>
+        </label>
+      </div>
+      <label>Rule type
+        <select id="drType">
+          <option value="path_blocklist">path_blocklist</option>
+          <option value="path_allowlist">path_allowlist</option>
+          <option value="co_change_required">co_change_required</option>
+          <option value="import_boundary">import_boundary</option>
+          <option value="diff_budget">diff_budget</option>
+          <option value="forbidden_pattern">forbidden_pattern</option>
+          <option value="schema_migration_guard">schema_migration_guard</option>
+        </select>
+      </label>
+      <label>Summary<input id="drSummary" placeholder="Require review on auth changes" /></label>
+      <label>Paths (comma-separated globs)<input id="drPaths" placeholder="app/auth/*.py" /></label>
+      <label>Extra config JSON (optional)<textarea id="drConfig">{}</textarea></label>
+    </div>
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="primary" type="button" onclick="submitDraft()">Save draft</button>
+    </div>
+  </dialog>
+
+  <script>
+    const saved = localStorage.getItem('sentinel-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('sentinel-theme', next);
+    });
+
+    // Backdrop-click fallback for browsers without closedby="any"
+    document.querySelectorAll('dialog').forEach((dlg) => {
+      dlg.addEventListener('click', (e) => {
+        if (e.target === dlg) dlg.close();
+      });
+    });
+
+    const toast = (msg, isErr = false) => {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.color = isErr ? 'var(--bad)' : 'var(--ok)';
+    };
+
+    const headers = () => {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      return key ? { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+    };
+    const badgeClass = (status) => {
+      if (status === 'Approve' || status === 'ApproveWithWaiver') return 'ok';
+      if (status === 'Escalate') return 'warn';
+      return 'bad';
+    };
+
+    function openModal(id) {
+      const repo = document.getElementById('repoInput').value.trim();
+      if (repo) {
+        if (id === 'onboardDialog') document.getElementById('obRepo').value = repo;
+        if (id === 'waiverDialog') document.getElementById('wvRepo').value = repo;
+        if (id === 'draftDialog') document.getElementById('drRepo').value = repo;
+      }
+      document.getElementById(id).showModal();
+    }
+
+    async function loadAll() {
+      const repo = document.getElementById('repoInput').value.trim();
+      document.getElementById('activeRepoLabel').textContent = repo || 'All repositories';
+      const q = repo ? `?repo_id=${encodeURIComponent(repo)}` : '';
+      const [telRes, revRes, metRes] = await Promise.all([
+        fetch(`/reviews/telemetry${q}`, { headers: headers() }),
+        fetch(`/reviews/history${q}`, { headers: headers() }),
+        fetch('/metrics/json', { headers: headers() }),
+      ]);
+      if (telRes.ok) {
+        const tel = await telRes.json();
+        document.getElementById('stTotal').textContent = tel.total_reviews ?? 0;
+        document.getElementById('stPrs').textContent = tel.unique_prs ?? 0;
+        document.getElementById('stRetries').textContent = tel.avg_retries_per_pr ?? 0;
+        document.getElementById('telemetryJson').textContent = JSON.stringify(tel, null, 2);
+      }
+      if (metRes.ok) {
+        const m = await metRes.json();
+        document.getElementById('stQueue').textContent = Object.values(m.queue || {}).reduce((a, b) => a + b, 0);
+      }
+      if (revRes.ok) {
+        const rows = await revRes.json();
+        document.getElementById('reviewsBody').innerHTML = rows.length ? rows.map(r => `
+          <tr>
+            <td class="mono">${r.repo_id}#${r.pr_number}</td>
+            <td><span class="badge ${badgeClass(r.decision_status)}">${r.decision_status}</span> <span class="muted mono">${r.reason_code}</span></td>
+            <td class="num">${r.risk_tier || '-'} ${r.risk_score != null ? `(${r.risk_score})` : ''}</td>
+            <td class="mono">${r.actor_type || 'unknown'}${r.agent_name ? `:${r.agent_name}` : ''}</td>
+            <td class="mono">v${r.policy_version ?? '-'}</td>
+            <td class="muted num">${(r.created_at || '').slice(0, 19).replace('T', ' ')}</td>
+          </tr>`).join('') : '<tr><td colspan="6" class="muted">No reviews yet.</td></tr>';
+      }
+      if (repo) {
+        const [profRes, draftRes] = await Promise.all([
+          fetch(`/profiles/repositories/${repo}/latest`, { headers: headers() }),
+          fetch(`/policies/repositories/${repo}/drafts`, { headers: headers() }),
+        ]);
+        if (profRes.ok) {
+          const prof = await profRes.json();
+          document.getElementById('profileJson').textContent = JSON.stringify(prof, null, 2);
+          document.getElementById('drProfile').value = prof.profile_version || '';
+        } else {
+          document.getElementById('profileJson').textContent = 'No published profile found.';
+        }
+        if (draftRes.ok) {
+          const drafts = await draftRes.json();
+          document.getElementById('draftsBody').innerHTML = drafts.length ? drafts.map(d => `
+            <tr>
+              <td class="mono">#${d.draft_id}</td>
+              <td class="mono">v${d.version}</td>
+              <td>${d.status}</td>
+              <td class="num">${d.invariants.length}</td>
+              <td class="muted num">${d.backtest_summary ? `block ${(d.backtest_summary.block_rate*100).toFixed(1)}%` : 'not run'}</td>
+              <td>
+                <button class="secondary" onclick="backtestDraft('${repo}', ${d.draft_id})">Backtest</button>
+                ${d.status === 'Draft' ? `<button class="primary" onclick="approveDraft('${repo}', ${d.draft_id})">Approve</button>` : ''}
+              </td>
+            </tr>`).join('') : '<tr><td colspan="6" class="muted">No drafts found.</td></tr>';
+        }
+      }
+    }
+
+    async function submitOnboard() {
+      const repo = document.getElementById('obRepo').value.trim();
+      const res = await fetch(`/profiles/repositories/${repo}/onboard`, {
+        method: 'POST', headers: headers(),
+        body: JSON.stringify({
+          remote_url: document.getElementById('obUrl').value.trim(),
+          base_sha: document.getElementById('obSha').value.trim() || 'HEAD',
+          default_branch: document.getElementById('obBranch').value.trim() || 'main',
+        }),
+      });
+      if (!res.ok) return toast(`Onboard failed: ${res.status}`, true);
+      document.getElementById('onboardDialog').close();
+      document.getElementById('repoInput').value = repo;
+      toast(`Onboarded ${repo} and queued profiling job.`);
+      loadAll();
+    }
+
+    async function submitWaiver() {
+      const res = await fetch('/reviews/overrides', {
+        method: 'POST', headers: headers(),
+        body: JSON.stringify({
+          repo_id: document.getElementById('wvRepo').value.trim(),
+          pr_number: Number(document.getElementById('wvPr').value),
+          head_sha: document.getElementById('wvSha').value.trim(),
+          rule_id: document.getElementById('wvRule').value.trim(),
+          approver: document.getElementById('wvApprover').value.trim(),
+          reason: document.getElementById('wvReason').value.trim(),
+          expires_in_hours: Number(document.getElementById('wvHours').value) || 24,
+        }),
+      });
+      if (!res.ok) return toast(`Waiver failed: ${res.status}`, true);
+      document.getElementById('waiverDialog').close();
+      toast('Waiver created and audited.');
+      loadAll();
+    }
+
+    async function submitDraft() {
+      const repo = document.getElementById('drRepo').value.trim();
+      let cfg = {};
+      try { cfg = JSON.parse(document.getElementById('drConfig').value || '{}'); }
+      catch { return toast('Invalid JSON in extra config.', true); }
+      const paths = document.getElementById('drPaths').value.split(',').map(s => s.trim()).filter(Boolean);
+      const res = await fetch(`/policies/repositories/${repo}/drafts`, {
+        method: 'POST', headers: headers(),
+        body: JSON.stringify({
+          profile_version: document.getElementById('drProfile').value.trim() || 'manual',
+          invariants: [{
+            invariant_id: document.getElementById('drId').value.trim(),
+            invariant_type: document.getElementById('drType').value,
+            summary: document.getElementById('drSummary').value.trim(),
+            severity: document.getElementById('drSeverity').value,
+            paths, config: cfg,
+          }],
+        }),
+      });
+      if (!res.ok) return toast(`Draft creation failed: ${res.status}`, true);
+      document.getElementById('draftDialog').close();
+      document.getElementById('repoInput').value = repo;
+      toast('Draft rule saved.');
+      loadAll();
+    }
+
+    async function exportPolicyYaml() {
+      const repo = document.getElementById('repoInput').value.trim();
+      if (!repo) return toast('Enter a repo ID first.', true);
+      const res = await fetch(`/policies/repositories/${repo}/export-yaml`, { headers: headers() });
+      if (!res.ok) return toast(`Export failed: ${res.status}`, true);
+      document.getElementById('yamlOut').textContent = await res.text();
+      document.getElementById('yamlCard').hidden = false;
+    }
+
+    async function backtestDraft(repo, id) {
+      await fetch(`/policies/repositories/${repo}/drafts/${id}/backtest`, { method: 'POST', headers: headers(), body: JSON.stringify({}) });
+      toast(`Backtested draft #${id}.`);
+      loadAll();
+    }
+    async function approveDraft(repo, id) {
+      await fetch(`/policies/repositories/${repo}/drafts/${id}/approve`, { method: 'POST', headers: headers(), body: JSON.stringify({ draft_id: id }) });
+      toast(`Approved draft #${id}.`);
+      loadAll();
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>
